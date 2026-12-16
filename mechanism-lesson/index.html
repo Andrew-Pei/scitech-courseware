@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>机械与传动 · 初一科技课</title>
+<style>
+:root{
+  --bg:#080e1c; --panel:#0e182c; --panel2:#142239; --line:#263a60;
+  --text:#e9f1ff; --muted:#94a8cc; --cyan:#37e2d5; --orange:#ff9f43;
+  --blue:#5b9dff; --green:#7ee787; --red:#ff6b7a; --gold:#ffd166;
+  --soft:rgba(120,160,220,.22);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#04070f;overflow:hidden}
+body{font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+  color:var(--text);-webkit-font-smoothing:antialiased}
+#viewport{position:fixed;inset:0;background:#04070f}
+#stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;
+  transform:translate(-50%,-50%) scale(var(--scale,1));
+  background:var(--bg);overflow:hidden;box-shadow:0 0 90px rgba(0,0,0,.9)}
+#stage::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(110% 80% at 75% 0%,rgba(30,60,120,.20),transparent 60%),
+             radial-gradient(80% 70% at 0% 100%,rgba(20,50,100,.16),transparent 65%)}
+/* ---------- 页面 ---------- */
+.slide{position:absolute;inset:0;z-index:1;opacity:0;visibility:hidden;pointer-events:none}
+.slide.active{opacity:1;visibility:visible;pointer-events:auto;z-index:3;animation:fadeIn .22s ease both}
+.slide.noanim.active{animation:none}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+/* ---------- 分步出现（演讲者控制） ---------- */
+.step{opacity:0;visibility:hidden;transform:translateY(14px);pointer-events:none;
+  transition:opacity .4s ease,transform .4s ease,visibility 0s linear .4s}
+.step.on{opacity:1;visibility:visible;transform:none;pointer-events:auto;
+  transition:opacity .4s ease,transform .4s ease,visibility 0s}
+@media (prefers-reduced-motion:reduce){.step,.step.on{transition:none}}
+/* ---------- 页眉 ---------- */
+.head{position:absolute;left:64px;top:44px;right:64px;z-index:2}
+.head h2{font-size:38px;font-weight:700;letter-spacing:.04em;line-height:1.25}
+/* ---------- 正文：左一句，右一图 ---------- */
+.body{position:absolute;left:64px;right:64px;top:160px;bottom:44px;z-index:2;
+  display:grid;grid-template-columns:372px 1fr;gap:24px}
+.left{display:flex;flex-direction:column;min-width:0;padding-bottom:58px}
+.brief{font-size:23px;line-height:1.7;letter-spacing:.01em}
+.brief em{font-style:normal;color:var(--cyan);font-weight:700}
+.brief b{color:#fff;font-weight:700}
+.controls{margin-top:22px;display:flex;flex-direction:column;gap:12px}
+.fb{margin-top:auto;padding-top:16px;border-top:1px solid var(--line);
+  font-size:17px;line-height:1.6;color:var(--muted)}
+.fb.good{color:var(--green)} .fb.bad{color:var(--red)} .fb.ok{color:var(--cyan)}
+.fb:empty{display:none}
+/* ---------- 控件 ---------- */
+.row{display:flex;flex-wrap:wrap;gap:10px}
+button{font-family:inherit;font-size:17px;cursor:pointer;border-radius:10px;padding:11px 18px;
+  background:var(--panel2);color:var(--text);border:1px solid var(--line);transition:.15s}
+button:hover{border-color:var(--blue);background:#1b2d4d}
+button.primary{background:var(--blue);color:#06122b;border-color:var(--blue);font-weight:700}
+button.sel{border-color:var(--cyan);background:rgba(55,226,213,.12);color:var(--cyan)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.grid2 button,.grid3 button{width:100%;padding:12px 8px}
+.part{background:linear-gradient(155deg,rgba(120,160,220,.09),rgba(120,160,220,.02));
+  border:1px solid var(--soft);border-radius:12px;padding:12px 14px}
+.part b{display:block;font-size:17px;color:var(--cyan);font-weight:700}
+.part span{display:block;font-size:14px;color:var(--muted);margin-top:4px;line-height:1.5}
+.part.q b{color:var(--gold)}
+.part .minirow{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap}
+button.mini{padding:6px 10px;font-size:15px;border-radius:9px}
+button.mini.right{border-color:var(--green);background:rgba(126,231,135,.10);color:var(--green)}
+button.mini.wrong{border-color:var(--red);background:rgba(255,107,122,.10);color:var(--red)}
+.sline{display:flex;align-items:center;justify-content:space-between;font-size:17px;color:var(--muted)}
+.sline b{color:var(--cyan);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:22px;accent-color:var(--cyan);cursor:pointer}
+/* ---------- 演示台 ---------- */
+.screen{position:relative;align-self:start;width:100%;border:1px solid var(--line);border-radius:16px;
+  overflow:hidden;background:#0d1628;box-shadow:0 18px 44px rgba(0,0,0,.45)}
+#cv{display:block;width:100%;height:auto;position:relative;z-index:1}
+/* ---------- 封面 ---------- */
+.cover-inner{position:absolute;left:96px;top:50%;transform:translateY(-50%);z-index:2;width:560px}
+.cover-inner h1{font-size:84px;font-weight:700;letter-spacing:.06em;line-height:1.18}
+.cover-sub{margin-top:28px;font-size:24px;letter-spacing:.14em;color:var(--cyan)}
+.cover-photo{position:absolute;right:64px;top:50%;transform:translateY(-50%);
+  width:560px;height:420px;border-radius:20px;overflow:hidden;z-index:1;
+  border:1px solid rgba(120,160,220,.22);box-shadow:0 30px 70px rgba(0,0,0,.55);background:#0a1425}
+#coverCv{display:block;width:100%;height:100%}
+/* ---------- 结束页 ---------- */
+.end-inner{position:absolute;left:0;right:0;top:210px;text-align:center;z-index:2}
+.end-inner .big{font-size:74px;font-weight:700;letter-spacing:.16em;text-indent:.16em}
+.end-inner .cn{font-size:27px;letter-spacing:.10em;color:var(--cyan);margin-top:26px}
+.end-inner .meta{font-size:18px;letter-spacing:.06em;color:var(--muted);margin-top:36px}
+/* ---------- HUD ---------- */
+.pager{position:absolute;right:24px;bottom:12px;z-index:10;font-size:14px;
+  letter-spacing:.12em;color:var(--muted);font-variant-numeric:tabular-nums}
+.pager b{color:var(--text);font-weight:600}
+.progress{position:absolute;left:0;bottom:0;height:2px;width:100%;background:rgba(255,255,255,.06);z-index:10}
+.progress i{display:block;height:100%;width:0;
+  background:linear-gradient(90deg,rgba(55,226,213,.4),var(--cyan));transition:width .35s ease}
+.ctrls{position:absolute;right:24px;top:20px;z-index:12;display:flex;gap:8px}
+.ctrl{width:34px;height:34px;padding:0;border-radius:9px;border:1px solid var(--soft);
+  background:rgba(9,14,28,.55);color:var(--muted);display:grid;place-items:center;font-size:18px}
+.ctrl:hover{color:var(--text);border-color:var(--cyan);background:var(--panel2)}
+.ctrl svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7}
+.pnav{position:absolute;left:26px;bottom:14px;z-index:12;display:flex;gap:10px}
+.pnav button{width:44px;height:44px;padding:0;border-radius:12px;border:1px solid var(--soft);
+  background:rgba(9,14,28,.62);color:var(--text);display:grid;place-items:center;
+  cursor:pointer;transition:background .18s,border-color .18s,color .18s}
+.pnav button:hover{border-color:var(--cyan);background:var(--panel2);color:var(--cyan)}
+.pnav button:active{transform:scale(.95)}
+.pnav button:disabled{opacity:.26;cursor:default;border-color:var(--soft);
+  background:rgba(9,14,28,.4);color:var(--muted)}
+.pnav svg{width:22px;height:22px;stroke:currentColor;fill:none;
+  stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+/* ---------- 目录 / 黑屏 ---------- */
+.overlay{position:absolute;inset:0;z-index:20;background:rgba(6,10,22,.95);
+  opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s;padding:44px 64px}
+.overlay.show{opacity:1;visibility:visible}
+.ov-head{display:flex;justify-content:space-between;align-items:flex-end}
+.ov-head h2{font-size:30px;font-weight:700;letter-spacing:.1em}
+.ov-head h2 small{font-size:13px;letter-spacing:.2em;color:var(--muted);margin-left:12px;font-weight:400}
+.ov-head span{font-size:16px;letter-spacing:.16em;color:var(--muted)}
+.toc{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin-top:24px}
+.toc-item{border:1px solid var(--soft);border-radius:12px;padding:13px 16px;cursor:pointer;
+  display:flex;gap:14px;align-items:baseline;background:rgba(255,255,255,.02);transition:.18s}
+.toc-item:hover{border-color:var(--cyan);background:rgba(55,226,213,.07)}
+.toc-item.cur{border-color:var(--cyan);background:rgba(55,226,213,.11)}
+.toc-item .n{font-size:15px;color:var(--cyan);font-variant-numeric:tabular-nums}
+.toc-item .t{font-size:18px;font-weight:600}
+.ov-foot{margin-top:22px;font-size:15px;letter-spacing:.1em;color:var(--muted)}
+.ov-foot b{color:var(--text);font-weight:600}
+.blackout{position:absolute;inset:0;background:#000;z-index:25;opacity:0;visibility:hidden;
+  transition:.25s;display:grid;place-items:center;cursor:pointer}
+.blackout.show{opacity:1;visibility:visible}
+.blackout span{font-size:16px;letter-spacing:.3em;color:rgba(255,255,255,.3)}
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+    <!-- 封面 -->
+    <section class="slide cover noanim active">
+      <div class="cover-inner">
+        <h1>机械<br>与传动</h1>
+        <div class="cover-sub">简单机械与传动 · 初一科技课</div>
+      </div>
+      <div class="cover-photo"><canvas id="coverCv"></canvas></div>
+    </section>
+    <!-- 授课页（内容随站点切换） -->
+    <section class="slide lesson" id="lesson">
+      <div class="head step"><h2 id="title"></h2></div>
+      <div class="body">
+        <div class="left">
+          <p class="brief step" id="brief"></p>
+          <div class="controls step" id="controls"></div>
+          <div class="fb" id="fb"></div>
+        </div>
+        <div class="screen step"><canvas id="cv"></canvas></div>
+      </div>
+    </section>
+    <!-- 结束页 -->
+    <section class="slide end noanim">
+      <div class="end-inner">
+        <div class="big step">机械改变世界</div>
+        <div class="cn step">杠杆 · 滑轮 · 轮轴 · 斜面 · 齿轮 · 链条 —— 一起转动世界</div>
+      </div>
+    </section>
+    <div class="pager" id="pager"></div>
+    <div class="progress"><i id="bar"></i></div>
+    <div class="ctrls">
+      <button class="ctrl" id="btnMenu" title="目录 (O)">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg></button>
+      <button class="ctrl" id="btnFull" title="全屏 (F)">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button>
+    </div>
+    <div class="pnav">
+      <button id="btnPrev" title="上一页 (←)" aria-label="上一页">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg></button>
+      <button id="btnNext" title="下一页 (→)" aria-label="下一页">
+        <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg></button>
+    </div>
+    <!-- 目录 -->
+    <div class="overlay" id="overlay">
+      <div class="ov-head">
+        <h2>目录 <small>CONTENTS</small></h2>
+        <span>机械与传动 · 初一科技课</span>
+      </div>
+      <div class="toc" id="toc"></div>
+      <div class="ov-foot">← → 翻页 / 逐步显示　·　<b>O</b> 目录　·　<b>F</b> 全屏　·　<b>B</b> 黑屏　·　<b>Esc</b> 退出　·　<b>#3</b> 直接定位</div>
+    </div>
+    <!-- 黑屏 -->
+    <div class="blackout" id="blackout"><span>B / ESC 返回</span></div>
+  </div>
+</div>
+<script>
+/* ========================= 演示台（逻辑画布 760 × 480） ========================= */
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const W=760,H=480,dpr=Math.min(2,window.devicePixelRatio||1);
+cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+const C={bg:'#0d1628',text:'#e9f1ff',muted:'#94a8cc',cyan:'#37e2d5',orange:'#ff9f43',
+  blue:'#5b9dff',green:'#7ee787',red:'#ff6b7a',gold:'#ffd166',line:'#263a60'};
+const F='"PingFang SC","Microsoft YaHei",sans-serif';
+
+function bg(){ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(91,157,255,.06)';ctx.lineWidth=1;
+  for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}}
+function T(s,x,y,sz,col,align,weight){ctx.font=(weight||'400')+' '+sz+'px '+F;
+  ctx.fillStyle=col||C.text;ctx.textAlign=align||'left';ctx.textBaseline='alphabetic';ctx.fillText(s,x,y);}
+function rr(x,y,w,h,r,fill,stroke,lw){ctx.beginPath();
+  if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h);
+  if(fill){ctx.fillStyle=fill;ctx.fill();}
+  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||1;ctx.stroke();}}
+function circle(x,y,r,stroke,fill,lw){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
+  if(fill){ctx.fillStyle=fill;ctx.fill();}
+  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||1.5;ctx.stroke();}}
+function line(x1,y1,x2,y2,col,lw){ctx.strokeStyle=col;ctx.lineWidth=lw||2;
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();}
+function dashed(x1,y1,x2,y2,col,lw,dash){ctx.save();
+  ctx.setLineDash(dash||[8,6]);ctx.strokeStyle=col;ctx.lineWidth=lw||2;
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.restore();}
+function arrow(x1,y1,x2,y2,col,lw,hd){const h=hd||9;ctx.strokeStyle=col;ctx.lineWidth=lw||2;
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  const a=Math.atan2(y2-y1,x2-x1);ctx.beginPath();ctx.moveTo(x2,y2);
+  ctx.lineTo(x2-h*Math.cos(a-.52),y2-h*Math.sin(a-.52));
+  ctx.lineTo(x2-h*Math.cos(a+.52),y2-h*Math.sin(a+.52));ctx.closePath();ctx.fillStyle=col;ctx.fill();}
+function pulley(cx,cy,r,col){circle(cx,cy,r,col,null,2.5);
+  for(let a=0;a<Math.PI*2;a+=Math.PI/3){line(cx,cy,cx+r*Math.cos(a),cy+r*Math.sin(a),col,1.6);}
+  circle(cx,cy,4,'#e9f1ff','#e9f1ff',0);
+  circle(cx,cy,r*.86,'rgba(255,255,255,.16)',null,1);}
+function gear(g,cx,cy,r,z,rot,col){const pitch=2*Math.PI*r/z,tw=pitch*.46,th=Math.max(8,r*.16);
+  g.save();g.translate(cx,cy);g.rotate(rot);
+  for(let i=0;i<z;i++){const a=i*2*Math.PI/z;g.save();g.rotate(a);
+    g.beginPath();
+    if(g.roundRect)g.roundRect(-tw/2,-r-th,tw,th,3);else g.rect(-tw/2,-r-th,tw,th);
+    g.fillStyle=col;g.fill();g.restore();}
+  g.restore();
+  g.beginPath();g.arc(cx,cy,r,0,7);g.fillStyle=col;g.fill();
+  g.strokeStyle='rgba(255,255,255,.12)';g.lineWidth=1.5;g.stroke();
+  g.beginPath();g.arc(cx,cy,r*.7,0,7);g.strokeStyle=col;g.lineWidth=2;g.stroke();
+  g.beginPath();g.arc(cx,cy,r*.16,0,7);g.fillStyle='#0d1628';g.fill();}
+function chain(g,cx1,cy1,r1,cx2,cy2,r2,col,lw,move){
+  const dx=cx2-cx1,dy=cy2-cy1,d=Math.hypot(dx,dy)||1;
+  const a=Math.atan2(dy,dx);
+  const cosb=Math.max(-1,Math.min(1,(r1-r2)/d));
+  const b=Math.acos(cosb);
+  const p1u=[cx1+r1*Math.cos(a+b),cy1+r1*Math.sin(a+b)];
+  const p2u=[cx2+r2*Math.cos(a+b),cy2+r2*Math.sin(a+b)];
+  const p1l=[cx1+r1*Math.cos(a-b),cy1+r1*Math.sin(a-b)];
+  const p2l=[cx2+r2*Math.cos(a-b),cy2+r2*Math.sin(a-b)];
+  g.beginPath();
+  g.moveTo(p1u[0],p1u[1]);g.lineTo(p2u[0],p2u[1]);
+  g.arc(cx2,cy2,r2,a+b,a-b,true);
+  g.lineTo(p1l[0],p1l[1]);
+  g.arc(cx1,cy1,r1,a-b,a+b-2*Math.PI,true);
+  g.closePath();
+  g.strokeStyle=col;g.lineWidth=lw||5;
+  if(move){g.setLineDash([10,7]);g.lineDashOffset=-((move%1.5)*40);}
+  g.stroke();g.setLineDash([]);}
+function fmt(v){return Number.isInteger(v)?v:v.toFixed(1);}
+
+/* ========================= 封面动画 ========================= */
+const coverCv=document.getElementById('coverCv'),coverCtx=coverCv.getContext('2d');
+const CW=560,CH=420,cDpr=Math.min(2,window.devicePixelRatio||1);
+coverCv.width=CW*cDpr; coverCv.height=CH*cDpr; coverCtx.setTransform(cDpr,0,0,cDpr,0,0);
+function drawCover(t){
+  const g=coverCtx;
+  const gr=g.createLinearGradient(0,0,0,CH);
+  gr.addColorStop(0,'#0a1425');gr.addColorStop(1,'#070d18');
+  g.fillStyle=gr;g.fillRect(0,0,CW,CH);
+  g.strokeStyle='rgba(91,157,255,.05)';g.lineWidth=1;
+  for(let x=0;x<CW;x+=40){g.beginPath();g.moveTo(x,0);g.lineTo(x,CH);g.stroke();}
+  for(let y=0;y<CH;y+=40){g.beginPath();g.moveTo(0,y);g.lineTo(CW,y);g.stroke();}
+  // 三齿轮咬合
+  gear(g,195,175,82,16,t*.65,'rgba(55,226,213,.9)');
+  gear(g,195+82+60,175,60,12,-t*.65*16/12,'rgba(255,159,67,.9)');
+  gear(g,195,175-82-54,54,10,-t*.65*16/10,'rgba(91,157,255,.85)');
+  // 底部杠杆
+  const py=368;
+  g.beginPath();g.moveTo(280,py);g.lineTo(258,428);g.lineTo(302,428);g.closePath();
+  g.fillStyle='#1b2d4d';g.fill();g.strokeStyle='rgba(55,226,213,.8)';g.lineWidth=2;g.stroke();
+  g.strokeStyle='#9fc0ee';g.lineWidth=7;g.lineCap='round';
+  g.beginPath();g.moveTo(120,py);g.lineTo(440,py);g.stroke();
+  g.fillStyle='rgba(255,107,122,.16)';g.strokeStyle='rgba(255,107,122,.55)';g.lineWidth=1.5;
+  g.fillRect(112,py,44,34);g.strokeRect(112,py,44,34);
+  g.fillStyle='rgba(126,231,135,.16)';g.strokeStyle='rgba(126,231,135,.55)';
+  g.fillRect(424,py,44,34);g.strokeRect(424,py,44,34);
+}
+
+/* ========================= 12 站：绘制函数 ========================= */
+function drawMachines(){
+  bg();
+  const p=[{x:28,y:24,w:356,h:214},{x:404,y:24,w:328,h:214},
+           {x:28,y:252,w:356,h:204},{x:404,y:252,w:328,h:204}];
+  p.forEach(pp=>rr(pp.x,pp.y,pp.w,pp.h,14,'rgba(255,255,255,.025)','rgba(120,160,220,.16)',1));
+  // 1 杠杆
+  {const cx=p[0].x+p[0].w/2,base=p[0].y+p[0].h-26,by=base-46;
+   line(p[0].x+40,by,p[0].x+p[0].w-40,by,'#9fc0ee',6);
+   ctx.beginPath();ctx.moveTo(cx,by);ctx.lineTo(cx-22,base);ctx.lineTo(cx+22,base);ctx.closePath();
+   ctx.fillStyle='#1b2d4d';ctx.fill();ctx.strokeStyle=C.cyan;ctx.lineWidth=2;ctx.stroke();
+   rr(p[0].x+30,by-36,44,36,6,'rgba(255,107,122,.12)','rgba(255,107,122,.5)',1);
+   T('重',p[0].x+52,by-12,14,C.red,'center','700');
+   arrow(p[0].x+p[0].w-62,by-46,p[0].x+p[0].w-62,by-4,C.gold,3,8);
+   T('力',p[0].x+p[0].w-62,by-56,14,C.gold,'center','700');}
+  // 2 定滑轮
+  {const cx=p[1].x+p[1].w/2,wy=p[1].y+52;
+   line(cx,wy+24,cx,p[1].y+22,'rgba(255,255,255,.25)',3);
+   pulley(cx,wy,24,C.cyan);
+   line(cx-24,wy,cx-24,wy+64,'#94a8cc',3);
+   line(cx+24,wy,cx+24,wy+46,'#94a8cc',3);
+   rr(cx-38,wy+64,44,32,5,'rgba(255,107,122,.12)','rgba(255,107,122,.5)',1);}
+  // 3 轮轴
+  {const cx=p[2].x+p[2].w/2,cy=p[2].y+p[2].h/2-8;
+   circle(cx,cy,60,C.cyan,null,2.5);
+   circle(cx,cy,24,C.gold,null,2.5);
+   circle(cx,cy,6,'#e9f1ff','#e9f1ff',0);
+   line(cx,cy,cx+60,cy,'#ffd166',3.5);
+   circle(cx+60,cy,7,C.gold,'#ffd166',0);}
+  // 4 斜面
+  {const x1=p[3].x+26,x2=p[3].x+p[3].w-26,yb=p[3].y+p[3].h-26,yt=p[3].y+p[3].h-110;
+   ctx.beginPath();ctx.moveTo(x1,yb);ctx.lineTo(x2,yb);ctx.lineTo(x2,yt);ctx.closePath();
+   ctx.fillStyle='rgba(91,157,255,.10)';ctx.fill();ctx.strokeStyle=C.blue;ctx.lineWidth=2;ctx.stroke();
+   const bx=x1+(x2-x1)*.4,byy=yb-(yb-yt)*.4;
+   rr(bx-16,byy-34,34,30,4,'rgba(126,231,135,.12)','rgba(126,231,135,.5)',1);}
+  T('杠杆 · 绕支点转动',p[0].x+18,p[0].y+34,16,C.cyan,'left','700');
+  T('滑轮 · 绕轴转动',p[1].x+18,p[1].y+34,16,C.cyan,'left','700');
+  T('轮轴 · 轮带轴转',p[2].x+18,p[2].y+34,16,C.cyan,'left','700');
+  T('斜面 · 倾斜的面',p[3].x+18,p[3].y+34,16,C.cyan,'left','700');
+}
+
+function drawLeverParts(){
+  bg();
+  const px=380,py=250,lx=150,rx=610;
+  const dim='rgba(148,168,204,.35)';
+  line(90,378,670,378,'rgba(255,255,255,.16)',3);
+  // 支点
+  const fu=S.hl==='fulcrum';
+  ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px-26,378);ctx.lineTo(px+26,378);ctx.closePath();
+  ctx.fillStyle='#1b2d4d';ctx.fill();
+  ctx.strokeStyle=fu?C.cyan:'rgba(255,255,255,.2)';ctx.lineWidth=fu?3:2;ctx.stroke();
+  T('支点',px,py+40,fu?17:15,fu?C.cyan:C.muted,'center','700');
+  // 杠杆（左右两半＝力臂）
+  const armE=S.hl==='armE',armL=S.hl==='armL';
+  line(lx,py,px,py,armL?C.orange:(S.hl==='none'?'#9fc0ee':dim),7);
+  line(px,py,rx,py,armE?C.green:(S.hl==='none'?'#9fc0ee':dim),7);
+  T('阻力臂',(lx+px)/2,py-14,armL?17:15,armL?C.orange:C.muted,'center','700');
+  T('动力臂',(px+rx)/2,py-14,armE?17:15,armE?C.green:C.muted,'center','700');
+  // 阻力（重物）
+  const lo=S.hl==='load';
+  line(lx,py,lx,py+30,'#94a8cc',3);
+  rr(lx-26,py+30,52,42,6,lo?'rgba(255,107,122,.18)':'rgba(255,107,122,.07)',
+     lo?'rgba(255,107,122,.7)':'rgba(255,107,122,.32)',lo?2:1);
+  T('阻力',lx,py+56,lo?17:15,lo?C.red:C.muted,'center','700');
+  // 动力
+  const ef=S.hl==='effort';
+  arrow(rx,py-44,rx,py-6,ef?C.green:'rgba(126,231,135,.32)',3,9);
+  T('动力',rx,py-52,ef?17:15,ef?C.green:C.muted,'center','700');
+}
+
+function drawBalance(){
+  bg();
+  const F1=S.F1||40,L1=S.L1||2,F2=40,L2=2;
+  const M1=F1*L1,M2=F2*L2,pxPer=60;
+  const px=380,py=260,lx=-L2*pxPer,rx=L1*pxPer;
+  const bal=Math.abs(M2-M1)<.5;
+  line(80,352,680,352,'rgba(255,255,255,.16)',3);
+  ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px-24,352);ctx.lineTo(px+24,352);ctx.closePath();
+  ctx.fillStyle='#1b2d4d';ctx.fill();ctx.strokeStyle=C.cyan;ctx.lineWidth=2;ctx.stroke();
+  const tilt=Math.max(-.3,Math.min(.3,(M2-M1)/150));
+  ctx.save();ctx.translate(px,py);ctx.rotate(tilt);
+  const bL=Math.min(lx,rx)-42,bR=Math.max(lx,rx)+42;
+  rr(bL,-7,bR-bL,14,7,'#9fc0ee','rgba(255,255,255,.2)',1);
+  line(lx,7,lx,34,'#94a8cc',3);
+  rr(lx-26,34,52,46,6,'rgba(255,107,122,.12)','rgba(255,107,122,.55)',1.5);
+  T('40 N',lx,62,15,C.red,'center','700');
+  arrow(lx,-6,lx,-28,C.red,3,8);
+  line(rx,7,rx,34,'#94a8cc',3);
+  rr(rx-26,34,52,46,6,'rgba(126,231,135,.10)','rgba(126,231,135,.5)',1.5);
+  T(F1+' N',rx,62,15,C.green,'center','700');
+  arrow(rx,-6,rx,-28,C.green,3,8);
+  ctx.restore();
+  T('阻力 × 阻力臂 = 40 × '+L2+' = '+M2,180,428,17,C.red,'center','700');
+  T('动力 × 动力臂 = '+F1+' × '+L1+' = '+M1,580,428,17,C.green,'center','700');
+  let st,stc;
+  if(bal){st='✓ 平衡！力 × 力臂 相等';stc=C.green;}
+  else if(M2>M1){st='左边重 · 杠杆向左倾';stc=C.red;}
+  else{st='右边重 · 杠杆向右倾';stc=C.gold;}
+  T(st,W/2,36,20,stc,'center','700');
+}
+
+function drawFixed(t){
+  bg();
+  const cx=380,r=62,wheelY=140,top=48;
+  line(300,top,460,top,'rgba(255,255,255,.25)',3);
+  line(cx,top,cx,wheelY-r,'#94a8cc',3);
+  pulley(cx,wheelY,r,C.cyan);
+  const p=(Math.sin(t*.85)+1)/2;
+  const wY=300-64*p,hY=186+64*p;
+  // 绳
+  line(cx-r,wheelY,cx-r,wY,'#94a8cc',3);
+  line(cx+r,wheelY,cx+r,hY,'#94a8cc',3);
+  ctx.beginPath();ctx.arc(cx,wheelY,r,Math.PI,0,false);ctx.strokeStyle='#94a8cc';ctx.lineWidth=3;ctx.stroke();
+  // 重物
+  rr(cx-r-26,wY,52,52,6,'rgba(255,107,122,.12)','rgba(255,107,122,.55)',1.5);
+  T('G = 100 N',cx-r,wY+34,15,C.red,'center','700');
+  // 手向下拉
+  arrow(cx+r,hY-40,cx+r,hY-4,C.gold,3,9);
+  circle(cx+r,hY+12,9,'rgba(255,209,102,.8)','rgba(255,209,102,.25)',0);
+  T('F = 100 N',cx+r,hY+42,15,C.gold,'center','700');
+  T('不省力（F = G）· 方向变了：向下拉，物体向上',W/2,H-28,18,C.cyan,'center','700');
+}
+
+function drawMove(t){
+  bg();
+  const cx=380,r=58,top=48;
+  line(280,top,480,top,'rgba(255,255,255,.25)',3);
+  const p=(Math.sin(t*.85)+1)/2;
+  const wY=210-52*p;
+  const lx=cx-r,handX=cx+r,handY=140-52*p*2;
+  // 固定点
+  circle(lx,top,5,'rgba(255,255,255,.6)','rgba(255,255,255,.2)',0);
+  T('固定在顶',lx-58,top+4,13,C.muted,'center');
+  // 绳：左→轮底→右→手
+  line(lx,top,lx,wY,'#94a8cc',3);
+  ctx.beginPath();ctx.arc(cx,wY,r,Math.PI,0,true);ctx.strokeStyle='#94a8cc';ctx.lineWidth=3;ctx.stroke();
+  line(handX,wY,handX,handY,'#94a8cc',3);
+  // 动滑轮
+  pulley(cx,wY,r,C.orange);
+  line(cx,wY+r,cx,wY+r+26,'#94a8cc',3);
+  rr(cx-28,wY+r+26,56,48,6,'rgba(255,107,122,.12)','rgba(255,107,122,.55)',1.5);
+  T('G = 100 N',cx,wY+r+54,15,C.red,'center','700');
+  // 手向上拉
+  arrow(handX,handY+40,handX,handY+4,C.gold,3,9);
+  circle(handX,handY-12,9,'rgba(255,209,102,.8)','rgba(255,209,102,.25)',0);
+  T('F = 50 N',handX,handY-42,15,C.gold,'center','700');
+  T('省一半力（F = G ÷ 2）· 方向没变：还是要向上拉',W/2,H-28,18,C.cyan,'center','700');
+}
+
+function drawTackle(n){
+  bg();
+  const topY=110,botY=240,gap=100,r=gap/2;
+  const x0=W/2-(n-1)*gap/2;
+  const xs=[];for(let i=0;i<n;i++)xs.push(x0+i*gap);
+  line(x0-46,54,xs[n-1]+46,54,'rgba(255,255,255,.22)',4);
+  line(x0-46,294,xs[n-1]+46,294,'rgba(255,255,255,.22)',4);
+  rr(W/2-52,312,104,54,8,'rgba(255,107,122,.08)','rgba(255,107,122,.35)',1.5);
+  T('G = 100 N',W/2,346,19,C.text,'center','700');
+  for(let i=0;i<n-1;i++){
+    const pcx=(xs[i]+xs[i+1])/2;
+    if(i%2===0){line(pcx,botY,pcx,294,'rgba(255,255,255,.18)',2);
+      circle(pcx,botY,r,C.orange,null,2.5);circle(pcx,botY,5,C.orange,'#0d1628',0);}
+    else{line(pcx,topY,pcx,54,'rgba(255,255,255,.18)',2);
+      circle(pcx,topY,r,C.cyan,null,2.5);circle(pcx,topY,5,C.cyan,'#0d1628',0);}
+  }
+  // 绳
+  ctx.beginPath();ctx.moveTo(xs[0],topY);ctx.lineTo(xs[0],botY);
+  for(let i=1;i<n;i++){
+    const mid=(xs[i-1]+xs[i])/2;
+    if(i%2===1){ctx.arc(mid,botY,r,Math.PI,0,true);ctx.lineTo(xs[i],topY);}
+    else{ctx.arc(mid,topY,r,Math.PI,0,false);ctx.lineTo(xs[i],botY);}
+  }
+  ctx.strokeStyle='#7eb3ff';ctx.lineWidth=3.5;ctx.stroke();
+  // 自由端 + 手
+  const last=xs[n-1],odd=n%2===1;
+  const fx=last,fy=odd?botY:topY,hx=last+64;
+  if(!odd){
+    line(fx,topY,hx,topY,'#ffd166',3.5);
+    const hy=topY+66;arrow(hx,topY+8,hx,hy,C.gold,3,9);
+    circle(hx,hy+10,9,'rgba(255,209,102,.8)','rgba(255,209,102,.25)',0);
+    T('F = G ÷ '+n+' = '+fmt(100/n)+' N',hx,hy+40,15,C.gold,'center','700');
+  }else{
+    line(fx,botY,hx,botY,'#ffd166',3.5);
+    const hy=botY-66;arrow(hx,botY-8,hx,hy,C.gold,3,9);
+    circle(hx,hy-10,9,'rgba(255,209,102,.8)','rgba(255,209,102,.25)',0);
+    T('F = G ÷ '+n+' = '+fmt(100/n)+' N',hx,hy-30,15,C.gold,'center','700');
+  }
+  T('承重绳 '+n+' 段',W/2,40,17,C.cyan,'center','700');
+}
+
+function drawAxle(t){
+  bg();
+  const R=S.R||4,r=1,G=60;
+  const ra=22,Rw=R*24,cx=380,cy=250;
+  const F=G*r/R;
+  // 地面
+  line(120,410,640,410,'rgba(255,255,255,.16)',3);
+  // 支架
+  line(cx,cy+Rw,cx,410,'#94a8cc',3);
+  // 轴上的绳 + 重物
+  const lift=Math.sin(t*.7)*10;
+  line(cx-ra,cy,cx-ra,cy+70+lift,'#94a8cc',3);
+  rr(cx-ra-24,cy+70+lift,48,46,6,'rgba(255,107,122,.12)','rgba(255,107,122,.55)',1.5);
+  T('G = '+G+' N',cx-ra,cy+98+lift,15,C.red,'center','700');
+  // 轮 + 轴
+  circle(cx,cy,Rw,C.cyan,null,2.5);
+  circle(cx,cy,ra,C.gold,null,2.5);
+  circle(cx,cy,5,'#e9f1ff','#e9f1ff',0);
+  // 轮辐条（随转）
+  for(let i=0;i<4;i++){const a=t*.5+i*Math.PI/2;
+    line(cx,cy,cx+Rw*Math.cos(a),cy+Rw*Math.sin(a),'rgba(55,226,213,.35)',1.5);}
+  // 手柄
+  const ha=t*.5+Math.PI/4;
+  const hx=cx+Rw*Math.cos(ha),hyy=cy+Rw*Math.sin(ha);
+  line(cx,cy,hx,hyy,'#ffd166',3.5);
+  circle(hx,hyy,8,C.gold,'#ffd166',0);
+  // 力臂标注
+  arrow(cx,cy,cx+Rw,cy,C.cyan,2,7);
+  T('R = '+R,cx+Rw*.5,cy-12,15,C.cyan,'center','700');
+  arrow(cx,cy,cx+ra,cy-14,C.gold,2,7);
+  T('r = '+r,cx+ra*.5,cy-22,13,C.gold,'center','700');
+  T('F = G × r ÷ R = '+G+' × 1 ÷ '+R+' = '+fmt(F)+' N',W/2,40,19,C.text,'center','700');
+  T('轮越大越省力（方向盘、门把手都是轮轴）',W/2,H-28,17,C.cyan,'center','700');
+}
+
+function drawSlope(t){
+  bg();
+  const h=S.h||3,L=6,G=80;
+  const x1=140,x2=620,baseY=380;
+  const unit=62;
+  const yTop=baseY-h*unit;
+  const F=G*h/L;
+  // 地面
+  line(80,baseY,700,baseY,'rgba(255,255,255,.16)',3);
+  // 斜面
+  ctx.beginPath();ctx.moveTo(x1,baseY);ctx.lineTo(x2,baseY);ctx.lineTo(x2,yTop);ctx.closePath();
+  ctx.fillStyle='rgba(91,157,255,.10)';ctx.fill();
+  ctx.strokeStyle=C.blue;ctx.lineWidth=2;ctx.stroke();
+  // 竖直虚线（高）
+  dashed(x2,baseY,x2,yTop,'rgba(255,107,122,.5)',2);
+  T('h = '+h,x2+10,(baseY+yTop)/2,15,C.red,'left','700');
+  // 底边
+  T('L = '+L,(x1+x2)/2,baseY+26,15,C.blue,'center','700');
+  // 物块沿斜面滑动
+  const s=pingpong(t*.35)*.92;
+  const bx=x1+(x2-x1)*s,by=baseY-(baseY-yTop)*s;
+  const ang=Math.atan2(yTop-baseY,x2-x1);
+  ctx.save();ctx.translate(bx,by-20);ctx.rotate(ang);
+  rr(-18,-15,36,30,4,'rgba(126,231,135,.16)','rgba(126,231,135,.55)',1.5);
+  ctx.restore();
+  // 沿斜面的推力
+  arrow(bx-46*Math.cos(ang),by-20-46*Math.sin(ang),bx-6*Math.cos(ang),by-20-6*Math.sin(ang),C.green,3,8);
+  T('F = G × h ÷ L = '+G+' × '+h+' ÷ '+L+' = '+fmt(F)+' N',W/2,36,19,C.text,'center','700');
+  T('坡越缓越省力 · 但要走更长的路（盘山公路）',W/2,H-28,17,C.cyan,'center','700');
+}
+
+function drawGears(t){
+  bg();
+  const z1=16,r1=90,cy=240,cx1=200;
+  const z2=S.z2||24,r2=r1*z2/z1,cx2=cx1+r1+r2;
+  const th1=t*1.3,th2=-th1*z1/z2;
+  gear(ctx,cx1,cy,r1,z1,th1,'rgba(55,226,213,.9)');
+  gear(ctx,cx2,cy,r2,z2,th2,'rgba(255,159,67,.9)');
+  T('主动轮',cx1,cy-r1-22,15,C.cyan,'center','700');
+  T(z1+' 齿',cx1,cy-r1-6,13,C.muted,'center');
+  T('从动轮',cx2,cy-r2-22,15,C.orange,'center','700');
+  T(z2+' 齿',cx2,cy-r2-6,13,C.muted,'center');
+  // 转向箭头
+  arcArrow(cx1,cy,r1+26,1,'#37e2d5');
+  arcArrow(cx2,cy,r2+26,-1,'#ff9f43');
+  const ratio=z2/z1;
+  T('传动比 = z₂ ÷ z₁ = '+fmt(ratio)+'　·　转速比 = z₁ ÷ z₂ = '+fmt(1/ratio),W/2,H-26,17,C.text,'center','700');
+  T('转向相反 · 齿数越多转得越慢',W/2,H-58,16,C.cyan,'center','700');
+}
+function arcArrow(cx,cy,r,dir,col){
+  const a0=dir>0?-0.5:2.2, a1=dir>0?1.9:0.6;
+  ctx.beginPath();ctx.arc(cx,cy,r,a0,a1,dir>0?false:true);
+  ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.stroke();
+  const e=dir>0?a1:a1;
+  const hx=cx+r*Math.cos(e),hy=cy+r*Math.sin(e);
+  const ta=dir>0?e+2.4:e-2.4;
+  ctx.beginPath();ctx.moveTo(hx,hy);
+  ctx.lineTo(hx-9*Math.cos(ta),hy-9*Math.sin(ta));
+  ctx.lineTo(hx-9*Math.cos(ta-0.8),hy-9*Math.sin(ta-0.8));
+  ctx.closePath();ctx.fillStyle=col;ctx.fill();
+}
+
+function drawChainDrive(t){
+  bg();
+  const z1=24,r1=110,cx1=180,cy=240;
+  const z2=S.zc2||16,r2=r1*z2/z1,cx2=560;
+  const th1=t*.9,th2=th1*z1/z2;
+  chain(ctx,cx1,cy,r1,cx2,cy,r2,'rgba(148,168,204,.9)',6,t*.9);
+  gear(ctx,cx1,cy,r1,z1,th1,'rgba(55,226,213,.9)');
+  gear(ctx,cx2,cy,r2,z2,th2,'rgba(255,159,67,.9)');
+  T('前链轮 '+z1+' 齿',cx1,cy-r1-20,15,C.cyan,'center','700');
+  T('后链轮 '+z2+' 齿',cx2,cy-r2-20,15,C.orange,'center','700');
+  arcArrow(cx1,cy,r1+22,1,'#37e2d5');
+  arcArrow(cx2,cy,r2+22,1,'#ff9f43');
+  const ratio=z1/z2;
+  T('转向相同 · 传动比 = 前 ÷ 后 = '+fmt(ratio),W/2,H-56,17,C.text,'center','700');
+  T(ratio>1.6?'后轮转得比前轮快（费力换速度）':'后轮转得慢（省力换扭矩）',W/2,H-26,16,C.cyan,'center','700');
+}
+
+function drawBike(t){
+  bg();
+  const z1=32,r1=80,cx1=170,cy=255;
+  const z2=S.zb2||18,r2=r1*z2/z1;
+  const wheelX=520,wheelY=240,wheelR=120;
+  const th1=t*.9,th2=th1*z1/z2;
+  // 后轮
+  circle(wheelX,wheelY,wheelR,'rgba(148,168,204,.7)',null,3);
+  for(let i=0;i<8;i++){const a=th2+i*Math.PI/4;
+    line(wheelX,wheelY,wheelX+wheelR*Math.cos(a),wheelY+wheelR*Math.sin(a),'rgba(148,168,204,.35)',1.5);}
+  circle(wheelX,wheelY,6,'#e9f1ff','#e9f1ff',0);
+  // 链条 + 链轮
+  chain(ctx,cx1,cy,wheelX,wheelY,r1,r2,'rgba(148,168,204,.9)',6,t*.9);
+  gear(ctx,cx1,cy,r1,z1,th1,'rgba(55,226,213,.9)');
+  gear(ctx,wheelX,wheelY,r2,z2,th2,'rgba(255,159,67,.9)');
+  // 脚踏曲柄
+  const cr=40;
+  line(cx1,cy,cx1+cr*Math.cos(th1),cy+cr*Math.sin(th1),'#ffd166',4);
+  line(cx1,cy,cx1-cr*Math.cos(th1),cy-cr*Math.sin(th1),'#ffd166',4);
+  circle(cx1+cr*Math.cos(th1),cy+cr*Math.sin(th1),7,C.gold,'#ffd166',0);
+  circle(cx1-cr*Math.cos(th1),cy-cr*Math.sin(th1),7,C.gold,'#ffd166',0);
+  T('前链轮 '+z1+' 齿',cx1,cy-r1-18,14,C.cyan,'center','700');
+  T('后飞轮 '+z2+' 齿',wheelX,wheelY-wheelR-16,14,C.orange,'center','700');
+  const ratio=z1/z2;
+  T('传动比 = '+z1+' ÷ '+z2+' = '+fmt(ratio),W/2,H-30,18,C.text,'center','700');
+}
+
+/* ========================= 状态与交互 ========================= */
+const $=id=>document.getElementById(id);
+function pingpong(x,amp){const m=((x%(2*amp))+2*amp)%(2*amp);return m<amp?m:2*amp-m;}
+const ITEMS=[
+  {name:'开瓶器',hint:'撬开瓶盖',ans:'省力'},
+  {name:'羊角锤',hint:'拔出钉子',ans:'省力'},
+  {name:'天平',hint:'称量质量',ans:'等臂'},
+  {name:'钓鱼竿',hint:'甩出鱼线',ans:'费力'},
+  {name:'镊子',hint:'夹小物体',ans:'费力'},
+  {name:'筷子',hint:'夹起饭菜',ans:'费力'}
+];
+function classifyHTML(){
+  let s='<div class="part q"><b>规则</b><span>动力臂 &gt; 阻力臂 → 省力 · 相等 → 等臂 · 更短 → 费力</span></div><div class="grid2">';
+  ITEMS.forEach((it,i)=>{
+    s+='<div class="part" data-item="'+i+'"><b>'+it.name+'</b><span>'+it.hint+'</span>'+
+       '<span class="minirow">'+
+       '<button class="mini" data-act="ans" data-item="'+i+'" data-ans="省力">省力</button>'+
+       '<button class="mini" data-act="ans" data-item="'+i+'" data-ans="费力">费力</button>'+
+       '<button class="mini" data-act="ans" data-item="'+i+'" data-ans="等臂">等臂</button></span></div>';
+  });
+  return s+'</div>';
+}
+function bikeGearHTML(){
+  const gears=[[24,'大飞轮 · 省力'],[18,'中飞轮'],[14,'小飞轮'],[11,'最小 · 最快']];
+  let s='<div class="part"><b>换后飞轮（变速）</b><span>齿数越小 → 传动比越大 → 更快但费力</span></div><div class="grid2">';
+  gears.forEach(g=>{
+    s+='<button data-act="gear" data-z="'+g[0]+'">'+g[1]+'</button>';
+  });
+  return s+'</div>';
+}
+function fb(s,cls){const e=$('fb');e.textContent=s||'';e.className='fb'+(cls?' '+cls:'');}
+
+const steps=[
+ {k:'第 1 站 · 认识机械',t:'什么是机械？',
+  brief:'简单机械是帮我们<b>省力</b>或<b>省距离</b>的工具。右边四种，你在生活里都见过吗？',
+  ctrls:'<div class="grid2"><div class="part"><b>杠杆</b><span>绕支点转动 · 撬棍、跷跷板</span></div>'+
+        '<div class="part"><b>滑轮</b><span>绕轴转动 · 旗杆、起重机</span></div>'+
+        '<div class="part"><b>轮轴</b><span>轮带轴转 · 方向盘、门把手</span></div>'+
+        '<div class="part"><b>斜面</b><span>倾斜的面 · 盘山公路、坡道</span></div></div>',
+  reset(){},draw(){drawMachines();}},
+ {k:'第 2 站 · 杠杆三要素',t:'支点 · 动力 · 阻力',
+  brief:'一根硬棒绕着<b>支点</b>转动，就是杠杆。<em>点一点</em>，看清五个部位。',
+  ctrls:'<div class="row"><button data-act="hl" data-w="fulcrum">支点</button>'+
+        '<button data-act="hl" data-w="effort">动力</button>'+
+        '<button data-act="hl" data-w="load">阻力</button>'+
+        '<button data-act="hl" data-w="armE">动力臂</button>'+
+        '<button data-act="hl" data-w="armL">阻力臂</button>'+
+        '<button data-act="hl" data-w="none">全部显示</button></div>',
+  reset(){S.hl='none';},draw(){drawLeverParts();}},
+ {k:'第 3 站 · 杠杆平衡',t:'力 × 力臂',
+  brief:'杠杆平衡时：<b>动力 × 动力臂 = 阻力 × 阻力臂</b>。<em>试一试</em>：怎样用更小的力撬起 40 N 的重物？',
+  ctrls:'<div class="part"><b>动力 F₁</b><span><input type="range" id="F1" min="10" max="80" step="5" value="40"></span></div>'+
+        '<div class="part"><b>动力臂 L₁</b><span><input type="range" id="L1" min="1" max="6" step="1" value="2"></span></div>'+
+        '<div class="part q"><b>固定：阻力 = 40 N · 阻力臂 = 2 格</b><span>想让 40 N 的重物翘起来，试试把动力臂拉长。</span></div>',
+  reset(){},draw(){drawBalance();}},
+ {k:'第 4 站 · 三类杠杆',t:'省力还是费力？',
+  brief:'动力臂比阻力臂<b>长</b>就省力，<b>短</b>就费力。<em>给下面的工具分分类。</em>',
+  ctrls:classifyHTML,
+  reset(){S.done={};S.score=0;fb('');},draw(){drawMachines();}},
+ {k:'第 5 站 · 定滑轮',t:'定滑轮：只换方向',
+  brief:'定滑轮的轴<b>固定</b>不动。<em>观察</em>：它省力吗？方向变了吗？',
+  ctrls:'<div class="part"><b>结论</b><span>不省力（F = G），但改变了力的方向：向下拉，物体向上走。</span></div>',
+  reset(){},draw(t){drawFixed(t);}},
+ {k:'第 6 站 · 动滑轮',t:'动滑轮：省一半力',
+  brief:'动滑轮随物体一起<b>上升</b>。<em>观察</em>：它省了多少力？方向变了吗？',
+  ctrls:'<div class="part"><b>结论</b><span>省一半力（F = G ÷ 2），但不能改变力的方向。（不计摩擦与动滑轮自重）</span></div>',
+  reset(){},draw(t){drawMove(t);}},
+ {k:'第 7 站 · 滑轮组',t:'滑轮组：绳越多越省力',
+  brief:'滑轮组里，<b>承重的绳子段数 n</b> 决定省力多少：<em>F = G ÷ n</em>。',
+  ctrls:'<div class="part"><b>承重绳段数 n</b><span><input type="range" id="nSeg" min="2" max="4" step="1" value="3"></span></div>'+
+        '<div class="part q"><b>记一记</b><span>2 段省一半 · 3 段省三分之二 · 4 段省四分之三。</span></div>',
+  reset(){},draw(){drawTackle(S.nSeg||3);}},
+ {k:'第 8 站 · 轮轴',t:'轮轴：轮大省力',
+  brief:'轮和轴固定成一体。<b>轮越大</b>，转动时越省力：<em>F = G × 轴半径 ÷ 轮半径</em>。',
+  ctrls:'<div class="part"><b>轮半径 R</b><span><input type="range" id="R" min="2" max="6" step="1" value="4"></span></div>'+
+        '<div class="part q"><b>想想看</b><span>方向盘、门把手、螺丝刀，哪部分是「轮」？</span></div>',
+  reset(){},draw(t){drawAxle(t);}},
+ {k:'第 9 站 · 斜面',t:'斜面：缓坡省力',
+  brief:'斜面越<b>缓</b>越省力，但走的路更<b>长</b>：<em>F = G × 高 ÷ 斜面长</em>。',
+  ctrls:'<div class="part"><b>斜面高度 h</b><span><input type="range" id="h" min="1" max="5" step="1" value="3"></span></div>'+
+        '<div class="part q"><b>想想看</b><span>盘山公路为什么要一圈圈绕上去？</span></div>',
+  reset(){},draw(t){drawSlope(t);}},
+ {k:'第 10 站 · 齿轮传动',t:'齿轮：咬合变向变速',
+  brief:'齿轮互相<b>咬合</b>，转向<b>相反</b>，转速和齿数成<b>反比</b>。',
+  ctrls:'<div class="part"><b>从动轮齿数 z₂</b><span><input type="range" id="z2" min="8" max="32" step="2" value="24"></span></div>'+
+        '<div class="part q"><b>观察</b><span>齿数越多，转得越慢还是越快？转向呢？</span></div>',
+  reset(){},draw(t){drawGears(t);}},
+ {k:'第 11 站 · 链条传动',t:'链条：同向传动',
+  brief:'链条让两个链轮<b>转向相同</b>，转速同样和齿数成反比。',
+  ctrls:'<div class="part"><b>后链轮齿数 z₂</b><span><input type="range" id="zc2" min="8" max="24" step="2" value="16"></span></div>'+
+        '<div class="part q"><b>对比</b><span>和齿轮相比，链条传动的转向一样吗？</span></div>',
+  reset(){},draw(t){drawChainDrive(t);}},
+ {k:'第 12 站 · 综合应用',t:'一辆会换挡的自行车',
+  brief:'换挡，就是换齿数比。<em>试试</em>：爬坡和平路，各选哪个飞轮？',
+  ctrls:bikeGearHTML,
+  reset(){S.zb2=18;},draw(t){drawBike(t);}}
+];
+
+let cur=-1,S={},revealCount=0;
+const N=steps.length;
+function stepEls(){return document.querySelectorAll('#lesson .step');}
+function resetReveal(){stepEls().forEach(e=>e.classList.remove('on'));revealCount=0;}
+function revealNext(){const els=stepEls();
+  if(revealCount<els.length){els[revealCount].classList.add('on');revealCount++;return true;}
+  return false;}
+function syncRanges(){
+  document.querySelectorAll('#controls input[type=range]').forEach(el=>{
+    if(S[el.id]!=null)el.value=S[el.id];else S[el.id]=+el.value;});
+}
+function updateChrome(){
+  const pager=$('pager');
+  if(cur<0)pager.innerHTML='<b>封面</b>';
+  else if(cur===N)pager.innerHTML='<b>结束</b>';
+  else pager.innerHTML='<b>'+steps[cur].k+'</b> · '+N+' 站';
+  $('bar').style.width=((cur+1)/(N+1)*100)+'%';
+  const items=document.querySelectorAll('.toc-item');
+  items.forEach((it,i)=>{
+    const p=i-1; // toc[0]=封面
+    it.classList.toggle('cur',(p===-1&&cur===-1)||(p===N&&cur===N)||(p===cur));
+  });
+}
+function go(i){
+  cur=i;
+  const cover=document.querySelector('.slide.cover'),
+        lesson=document.querySelector('.slide.lesson'),
+        end=document.querySelector('.slide.end');
+  cover.classList.toggle('active',cur===-1);
+  lesson.classList.toggle('active',cur>=0&&cur<N);
+  end.classList.toggle('active',cur===N);
+  resetReveal();
+  if(cur>=0&&cur<N){
+    const p=steps[cur];
+    $('title').innerHTML=p.t;
+    $('brief').innerHTML=p.brief;
+    $('controls').innerHTML=(typeof p.ctrls==='function')?p.ctrls():p.ctrls;
+    S={};p.reset();syncRanges();
+    updateHlButtons();updateGearButtons();
+    revealNext(); // 标题立即显示
+  }else if(cur===N){
+    document.querySelectorAll('.end .step').forEach(e=>e.classList.add('on'));
+  }
+  updateChrome();
+}
+function next(){
+  if(cur<0){go(0);return;}
+  if(cur<N){if(revealNext())return;if(cur===N-1)go(N);else go(cur+1);return;}
+}
+function prev(){
+  if(cur<0)return;
+  if(cur===N){go(N-1);return;}
+  if(cur>0){
+    if(revealCount>0){revealCount--;stepEls()[revealCount].classList.remove('on');}
+    else go(cur-1);
+    return;
+  }
+  go(-1);
+}
+/* 目录 */
+function buildToc(){
+  const toc=$('toc');let s='<div class="toc-item" data-go="-1"><span class="n">0</span><span class="t">封面</span></div>';
+  steps.forEach((p,i)=>{s+='<div class="toc-item" data-go="'+i+'"><span class="n">'+(i+1)+'</span><span class="t">'+p.t+'</span></div>';});
+  s+='<div class="toc-item" data-go="'+N+'"><span class="n">★</span><span class="t">结束</span></div>';
+  toc.innerHTML=s;
+  toc.querySelectorAll('.toc-item').forEach(el=>{
+    el.addEventListener('click',()=>{go(+el.dataset.go);overlay.classList.remove('show');});
+  });
+}
+/* 事件 */
+$('btnNext').addEventListener('click',next);
+$('btnPrev').addEventListener('click',prev);
+$('btnMenu').addEventListener('click',()=>overlay.classList.toggle('show'));
+$('btnFull').addEventListener('click',()=>{
+  if(!document.fullscreenElement)document.documentElement.requestFullscreen();
+  else document.exitFullscreen();});
+const overlay=$('overlay'),blackout=$('blackout');
+$('stage').addEventListener('click',e=>{
+  if(overlay.classList.contains('show'))return;
+  if(e.target.closest('button')||e.target.closest('input')||e.target.closest('.toc-item'))return;
+  next();
+});
+$('controls').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const act=b.dataset.act;
+  if(act==='hl'){S.hl=b.dataset.w;updateHlButtons();}
+  else if(act==='ans'){ansClick(b);}
+  else if(act==='gear'){S.zb2=+b.dataset.z;updateGearButtons();}
+});
+$('controls').addEventListener('input',e=>{
+  const el=e.target;if(el.type==='range'){S[el.id]=+el.value;}
+});
+function updateHlButtons(){
+  document.querySelectorAll('#controls [data-act=hl]').forEach(b=>{
+    b.classList.toggle('sel',b.dataset.w===S.hl);});
+}
+function updateGearButtons(){
+  document.querySelectorAll('#controls [data-act=gear]').forEach(b=>{
+    b.classList.toggle('sel',+b.dataset.z===S.zb2);});
+}
+function ansClick(b){
+  const i=+b.dataset.item,choice=b.dataset.ans,it=ITEMS[i];
+  if(S.done[i])return;
+  if(choice===it.ans){
+    b.classList.add('right');S.done[i]=1;S.score++;
+    const card=b.closest('.part');
+    card.style.borderColor='rgba(126,231,135,.5)';
+    card.querySelectorAll('button.mini').forEach(x=>{if(x!==b)x.disabled=true;});
+  }else{
+    b.classList.add('wrong');
+  }
+  fb('已答对 '+S.score+' / '+ITEMS.length,S.score===ITEMS.length?'good':'');
+}
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' '){e.preventDefault();next();}
+  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();prev();}
+  else if(e.key==='o'||e.key==='O'){overlay.classList.toggle('show');}
+  else if(e.key==='f'||e.key==='F'){$('btnFull').click();}
+  else if(e.key==='b'||e.key==='B'){blackout.classList.toggle('show');}
+  else if(e.key==='Escape'){
+    if(blackout.classList.contains('show'))blackout.classList.remove('show');
+    else if(overlay.classList.contains('show'))overlay.classList.remove('show');
+    else if(document.fullscreenElement)document.exitFullscreen();
+  }
+});
+blackout.addEventListener('click',()=>blackout.classList.remove('show'));
+/* 运行中通过 URL 锚点直接跳转 */
+window.addEventListener('hashchange',()=>{
+  const h=parseInt(location.hash.slice(1),10);
+  if(!isNaN(h)&&h>=1&&h<=N)go(h-1);
+});
+/* 渲染循环 */
+let lastT=performance.now(),Tnow=0;
+function loop(now){
+  const dt=Math.min(.05,(now-lastT)/1000);lastT=now;Tnow+=dt;
+  if(cur>=0&&cur<N){const p=steps[cur];if(p.draw)p.draw(dt,Tnow);}
+  else if(cur<0){drawCover(Tnow);}
+  requestAnimationFrame(loop);
+}
+/* 适配缩放 */
+function fit(){const s=Math.min(innerWidth/1280,innerHeight/720);
+  document.getElementById('stage').style.setProperty('--scale',s);}
+window.addEventListener('resize',fit);
+/* 启动 */
+function boot(){
+  buildToc();fit();
+  const hash=parseInt(location.hash.slice(1),10);
+  if(!isNaN(hash)&&hash>=1&&hash<=N)go(hash-1);else go(-1);
+  requestAnimationFrame(loop);
+}
+boot();
+</script>
+</body>
+</html>
