@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>机器人与自动化 · 初一科技课</title>
+<style>
+:root{
+  --bg:#080e1c; --panel:#0e182c; --panel2:#142239; --line:#263a60;
+  --text:#e9f1ff; --muted:#94a8cc; --cyan:#37e2d5; --orange:#ff9f43;
+  --blue:#5b9dff; --green:#7ee787; --red:#ff6b7a; --gold:#ffd166;
+  --soft:rgba(120,160,220,.22);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#04070f;overflow:hidden}
+body{font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+  color:var(--text);-webkit-font-smoothing:antialiased}
+#viewport{position:fixed;inset:0;background:#04070f}
+#stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;
+  transform:translate(-50%,-50%) scale(var(--scale,1));
+  background:var(--bg);overflow:hidden;box-shadow:0 0 90px rgba(0,0,0,.9);user-select:none}
+#stage::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(110% 80% at 75% 0%,rgba(30,60,120,.20),transparent 60%),
+             radial-gradient(80% 70% at 0% 100%,rgba(20,50,100,.16),transparent 65%)}
+
+/* ---------- 页面 ---------- */
+.slide{position:absolute;inset:0;z-index:1;opacity:0;visibility:hidden;pointer-events:none}
+.slide.active{opacity:1;visibility:visible;pointer-events:auto;z-index:3;animation:fadeIn .22s ease both}
+.slide.noanim.active{animation:none}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+/* ---------- 分步出现（演讲者控制） ---------- */
+.step{opacity:0;visibility:hidden;transform:translateY(14px);pointer-events:none;
+  transition:opacity .4s ease,transform .4s ease,visibility 0s linear .4s}
+.step.on{opacity:1;visibility:visible;transform:none;pointer-events:auto;
+  transition:opacity .4s ease,transform .4s ease,visibility 0s}
+@media (prefers-reduced-motion:reduce){.step,.step.on{transition:none}}
+.no-transition .step{transition:none!important}
+
+/* ---------- 页眉 ---------- */
+.head{position:absolute;left:64px;top:44px;right:64px;z-index:2}
+.head h2{font-size:38px;font-weight:700;letter-spacing:.04em;line-height:1.25}
+
+/* ---------- 正文：左一句，右一图 ---------- */
+.body{position:absolute;left:64px;right:64px;top:146px;bottom:44px;z-index:2;
+  display:grid;grid-template-columns:372px 1fr;gap:24px}
+.left{display:flex;flex-direction:column;min-width:0;padding-bottom:58px}
+.brief{font-size:23px;line-height:1.7;letter-spacing:.01em}
+.brief em{font-style:normal;color:var(--cyan);font-weight:700}
+.brief b{color:#fff;font-weight:700}
+.controls{margin-top:24px;display:flex;flex-direction:column;gap:12px}
+.fb{margin-top:auto;padding-top:16px;border-top:1px solid var(--line);
+  font-size:17px;line-height:1.6;color:var(--muted)}
+.fb.good{color:var(--green)} .fb.bad{color:var(--red)}
+.fb:empty{display:none}
+
+/* ---------- 控件 ---------- */
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font-family:inherit;font-size:17px;cursor:pointer;border-radius:10px;padding:11px 18px;
+  background:var(--panel2);color:var(--text);border:1px solid var(--line);transition:.15s}
+button:hover{border-color:var(--blue);background:#1b2d4d}
+button:disabled{opacity:.38;cursor:default;border-color:var(--line);background:var(--panel2)}
+button.primary{background:var(--blue);color:#06122b;border-color:var(--blue);font-weight:700}
+button.primary:hover{background:#7db2ff}
+button.primary:disabled{background:var(--panel2);color:var(--text);border-color:var(--line)}
+button.sel{border-color:var(--cyan);background:rgba(55,226,213,.12);color:var(--cyan)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid2 button{width:100%;padding:12px 8px}
+.row button{flex:1;padding:10px 8px;white-space:nowrap}
+.part{text-align:left;background:linear-gradient(155deg,rgba(120,160,220,.09),rgba(120,160,220,.02));
+  border:1px solid var(--soft);border-radius:12px;padding:10px 14px}
+.part b{display:block;font-size:17px;color:var(--cyan);font-weight:700}
+.part span{display:block;font-size:14px;color:var(--muted);margin-top:3px;line-height:1.45}
+.part:hover{border-color:var(--cyan);background:rgba(55,226,213,.08)}
+.part.sel{border-color:var(--cyan);background:rgba(55,226,213,.14)}
+.q{font-size:16px;color:var(--gold);white-space:nowrap}
+.sline{display:flex;align-items:center;justify-content:space-between;
+  font-size:17px;color:var(--muted)}
+.sline b{color:var(--cyan);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:22px;accent-color:var(--cyan);cursor:pointer}
+/* 程序清单 */
+.prog{display:flex;flex-direction:column;gap:3px}
+.pitem{display:flex;align-items:center;gap:8px;font-size:15px;background:var(--panel2);
+  border:1px solid var(--line);border-radius:8px;padding:2px 5px 2px 10px;transition:.15s}
+.pitem.cur{border-color:var(--cyan);background:rgba(55,226,213,.14)}
+.pitem .pn{color:var(--cyan);font-variant-numeric:tabular-nums;width:16px;font-weight:700}
+.pitem .pt{flex:1}
+.pitem button{flex:none;width:26px;height:22px;padding:0;font-size:13px;border-radius:6px}
+/* 分拣规则 */
+.task{font-size:15px;line-height:1.55;color:var(--muted);padding:8px 12px;
+  border:1px dashed var(--line);border-radius:10px}
+.task b{font-weight:700}
+.rule{display:flex;align-items:center;gap:6px}
+.rule>span{width:64px;font-size:16px;white-space:nowrap}
+.rule button{flex:1;padding:8px 4px;font-size:14px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px}
+.dot.r{background:#ff6b7a}.dot.b{background:#5b9dff}.dot.g{background:#7ee787}
+
+/* ---------- 演示台 ---------- */
+.screen{position:relative;align-self:start;width:100%;border:1px solid var(--line);border-radius:16px;
+  overflow:hidden;background:#0d1628;box-shadow:0 18px 44px rgba(0,0,0,.45)}
+#cv{display:block;width:100%;height:auto;position:relative;z-index:1;touch-action:none}
+#cv3{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:0;
+  opacity:0;transition:opacity .35s ease;pointer-events:none;background:#0a1425}
+.screen.three #cv3{opacity:1}
+
+/* ---------- 封面（无动画） ---------- */
+.cover-inner{position:absolute;left:96px;top:50%;transform:translateY(-50%);z-index:2;width:540px}
+.cover-inner h1{font-size:84px;font-weight:700;letter-spacing:.06em;line-height:1.18}
+.cover-inner .sub{font-size:22px;letter-spacing:.22em;color:var(--muted);margin-top:28px}
+.cover-photo{position:absolute;right:64px;top:50%;transform:translateY(-50%);
+  width:560px;height:420px;border-radius:20px;overflow:hidden;z-index:1;
+  border:1px solid rgba(120,160,220,.22);box-shadow:0 30px 70px rgba(0,0,0,.55)}
+.cover-photo img{display:block;width:100%;height:100%;object-fit:cover;
+  filter:saturate(.9) contrast(1.05) brightness(.94)}
+.cover-photo::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(4,7,15,0) 60%,rgba(4,7,15,.4))}
+
+/* ---------- 结束页 ---------- */
+.end-inner{position:absolute;left:0;right:0;top:210px;text-align:center;z-index:2}
+.end-inner .big{font-size:74px;font-weight:700;letter-spacing:.16em;text-indent:.16em}
+.end-inner .cn{font-size:27px;letter-spacing:.14em;color:var(--cyan);margin-top:22px}
+
+/* ---------- HUD ---------- */
+.pager{position:absolute;right:24px;bottom:12px;z-index:10;font-size:14px;
+  letter-spacing:.12em;color:var(--muted);font-variant-numeric:tabular-nums}
+.pager b{color:var(--text);font-weight:600}
+.progress{position:absolute;left:0;bottom:0;height:2px;width:100%;background:rgba(255,255,255,.06);z-index:10}
+.progress i{display:block;height:100%;width:0;
+  background:linear-gradient(90deg,rgba(55,226,213,.4),var(--cyan));transition:width .35s ease}
+.ctrls{position:absolute;right:24px;top:20px;z-index:12;display:flex;gap:8px}
+.ctrl{width:34px;height:34px;padding:0;border-radius:9px;border:1px solid var(--soft);
+  background:rgba(9,14,28,.55);color:var(--muted);display:grid;place-items:center;font-size:18px}
+.ctrl:hover{color:var(--text);border-color:var(--cyan);background:var(--panel2)}
+.ctrl svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7}
+.pnav{position:absolute;left:26px;bottom:14px;z-index:12;display:flex;gap:10px}
+.pnav button{width:44px;height:44px;padding:0;border-radius:12px;border:1px solid var(--soft);
+  background:rgba(9,14,28,.62);color:var(--text);display:grid;place-items:center;
+  cursor:pointer;transition:background .18s,border-color .18s,color .18s}
+.pnav button:hover{border-color:var(--cyan);background:var(--panel2);color:var(--cyan)}
+.pnav button:active{transform:scale(.95)}
+.pnav button:disabled{opacity:.26;cursor:default;border-color:var(--soft);
+  background:rgba(9,14,28,.4);color:var(--muted)}
+.pnav svg{width:22px;height:22px;stroke:currentColor;fill:none;
+  stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- 目录 / 黑屏 ---------- */
+.overlay{position:absolute;inset:0;z-index:20;background:rgba(6,10,22,.95);
+  opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s;padding:44px 64px}
+.overlay.show{opacity:1;visibility:visible}
+.ov-head{display:flex;justify-content:space-between;align-items:flex-end}
+.ov-head h2{font-size:30px;font-weight:700;letter-spacing:.1em}
+.ov-head h2 small{font-size:13px;letter-spacing:.2em;color:var(--muted);margin-left:12px;font-weight:400}
+.ov-head span{font-size:16px;letter-spacing:.16em;color:var(--muted)}
+.toc{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin-top:24px}
+.toc-item{border:1px solid var(--soft);border-radius:12px;padding:13px 16px;cursor:pointer;
+  display:flex;gap:14px;align-items:baseline;background:rgba(255,255,255,.02);transition:.18s}
+.toc-item:hover{border-color:var(--cyan);background:rgba(55,226,213,.07)}
+.toc-item.cur{border-color:var(--cyan);background:rgba(55,226,213,.11)}
+.toc-item .n{font-size:15px;color:var(--cyan);font-variant-numeric:tabular-nums}
+.toc-item .t{font-size:18px;font-weight:600}
+.ov-foot{margin-top:22px;font-size:15px;letter-spacing:.1em;color:var(--muted)}
+.ov-foot b{color:var(--text);font-weight:600}
+.blackout{position:absolute;inset:0;background:#000;z-index:25;opacity:0;visibility:hidden;
+  transition:.25s;display:grid;place-items:center;cursor:pointer}
+.blackout.show{opacity:1;visibility:visible}
+.blackout span{font-size:16px;letter-spacing:.3em;color:rgba(255,255,255,.3)}
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+
+    <!-- 封面（封面图为 AI 生成的示意图，非真实照片） -->
+    <section class="slide cover noanim active">
+      <div class="cover-inner">
+        <h1>机器人<br>与自动化</h1>
+        <p class="sub">初一科技课 · 互动课件</p>
+      </div>
+      <figure class="cover-photo">
+        <img src="assets/robot-cover.jpg" alt="工厂车间里一台橙色工业机械臂夹着蓝色零件箱">
+      </figure>
+    </section>
+
+    <!-- 授课页（内容随站点切换） -->
+    <section class="slide lesson" id="lesson">
+      <div class="head step">
+        <h2 id="title"></h2>
+      </div>
+      <div class="body">
+        <div class="left">
+          <p class="brief step" id="brief"></p>
+          <div class="controls step" id="controls"></div>
+          <div class="fb" id="fb"></div>
+        </div>
+        <div class="screen step"><canvas id="cv3"></canvas><canvas id="cv"></canvas></div>
+      </div>
+    </section>
+
+    <!-- 结束页 -->
+    <section class="slide end noanim">
+      <div class="end-inner">
+        <div class="big step">自动化</div>
+        <div class="cn step">把重复交给机器 · 把判断留给人</div>
+      </div>
+    </section>
+
+    <div class="pager" id="pager"></div>
+    <div class="progress"><i id="bar"></i></div>
+    <div class="ctrls">
+      <button class="ctrl" id="btnMenu" title="目录 (O)">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <button class="ctrl" id="btnFull" title="全屏 (F)">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <div class="pnav">
+      <button id="btnPrev" title="上一页 (←)" aria-label="上一页">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button id="btnNext" title="下一页 (→)" aria-label="下一页">
+        <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+
+    <!-- 目录 -->
+    <div class="overlay" id="overlay">
+      <div class="ov-head">
+        <h2>目录 <small>CONTENTS</small></h2>
+        <span>机器人与自动化</span>
+      </div>
+      <div class="toc" id="toc"></div>
+      <div class="ov-foot">← → 翻页 / 逐步显示　·　<b>O</b> 目录　·　<b>F</b> 全屏　·　<b>B</b> 黑屏　·　<b>Esc</b> 退出　·　<b>#3</b> 直接定位</div>
+    </div>
+
+    <!-- 黑屏 -->
+    <div class="blackout" id="blackout"><span>B / ESC 返回</span></div>
+  </div>
+</div>
+
+<script src="assets/three.min.js"></script>
+<script>
+/* ========================= 演示台绘制（逻辑画布 760 × 480） ========================= */
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const W=760,H=480, dpr=Math.min(2,window.devicePixelRatio||1);
+cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+const C={bg:'#0d1628',text:'#e9f1ff',muted:'#94a8cc',cyan:'#37e2d5',orange:'#ff9f43',
+  blue:'#5b9dff',green:'#7ee787',red:'#ff6b7a',gold:'#ffd166',line:'#263a60'};
+const F='"PingFang SC","Microsoft YaHei",sans-serif';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+const ease=t=>t*t*(3-2*t);
+const DEG=180/Math.PI, RAD=Math.PI/180;
+function bg(){ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(91,157,255,.06)';ctx.lineWidth=1;
+  for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}}
+function T(s,x,y,sz,col,align,weight){ctx.font=(weight||'400')+' '+sz+'px '+F;
+  ctx.fillStyle=col||C.text;ctx.textAlign=align||'left';ctx.textBaseline='alphabetic';ctx.fillText(s,x,y);}
+function rr(x,y,w,h,r,fill,stroke,lw){ctx.beginPath();
+  if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h);
+  if(fill){ctx.fillStyle=fill;ctx.fill();} if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||1;ctx.stroke();}}
+function dot(x,y,r,fill,stroke,lw){ctx.beginPath();ctx.arc(x,y,r,0,7);
+  if(fill){ctx.fillStyle=fill;ctx.fill();} if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||2;ctx.stroke();}}
+function arrow(x1,y1,x2,y2,col,lw,hd){const h=hd||9;ctx.strokeStyle=col;ctx.lineWidth=lw||2;
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  const a=Math.atan2(y2-y1,x2-x1);ctx.beginPath();ctx.moveTo(x2,y2);
+  ctx.lineTo(x2-h*Math.cos(a-.52),y2-h*Math.sin(a-.52));
+  ctx.lineTo(x2-h*Math.cos(a+.52),y2-h*Math.sin(a+.52));ctx.closePath();ctx.fillStyle=col;ctx.fill();}
+function wrap(s,x,y,maxW,lh,sz,col){ctx.font='400 '+sz+'px '+F;ctx.fillStyle=col;ctx.textAlign='left';
+  let line='',yy=y;for(const ch of s){if(ctx.measureText(line+ch).width>maxW){ctx.fillText(line,x,yy);line=ch;yy+=lh;}else line+=ch;}
+  if(line)ctx.fillText(line,x,yy);}
+function plate(x,y,w,h){rr(x,y,w,h,10,'rgba(6,12,24,.62)','rgba(120,160,220,.22)',1);}
+function hud(){ctx.clearRect(0,0,W,H);}
+
+/* ========================= 三维演示台：一条三关节机械臂 ========================= */
+const cv3=document.getElementById('cv3');
+const Y0=.50, L1=.78, L2=.66, TG=.23, BS=.18;      /* 肩高 / 大臂 / 小臂 / 腕关节到夹持中心 / 工件边长 */
+const REST=.104, HIGH=.38;                            /* 工件放在地上的中心高度 / 搬运时抬起的高度 */
+const PAD_A={x:-.42,z:.92}, PAD_B={x:.50,z:.86};       /* 工位 A、B */
+const HOME={a1:-.4,a2:.35,a3:1.0,grip:0};
+const ray=window.THREE?new THREE.Raycaster():null;
+const ndc=new THREE.Vector2(), hitP=new THREE.Vector3();
+const groundPlane=window.THREE?new THREE.Plane(new THREE.Vector3(0,1,0),0):null;
+const CAM0={az:.62,el:.40,dist:4.0,tx:0,ty:.55,tz:.5};   /* 默认视角：方位角 / 俯仰角 / 距离 / 注视点 */
+let CAM=Object.assign({},CAM0);
+let R3=null;
+
+function ensure3D(){
+  if(R3)return R3;
+  if(!window.THREE){R3={ok:false};return R3;}
+  let rd;
+  try{rd=new THREE.WebGLRenderer({canvas:cv3,antialias:true});}
+  catch(e){R3={ok:false};return R3;}
+  rd.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+  rd.setSize(W,H,false);
+  rd.shadowMap.enabled=true;rd.shadowMap.type=THREE.PCFSoftShadowMap;
+  if(THREE.sRGBEncoding!=null)rd.outputEncoding=THREE.sRGBEncoding;
+
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x070d18);
+  scene.fog=new THREE.Fog(0x070d18,16,34);
+  const camera=new THREE.PerspectiveCamera(36,W/H,.1,120);
+
+  /* ---- 灯光 ---- */
+  scene.add(new THREE.HemisphereLight(0x9fc2ff,0x04080f,.55));
+  const key=new THREE.DirectionalLight(0xffffff,1.1);
+  key.position.set(3.2,7,4.6);key.castShadow=true;key.shadow.mapSize.set(1024,1024);
+  const sc=key.shadow.camera;sc.left=-3.4;sc.right=3.4;sc.top=3.4;sc.bottom=-3.4;sc.near=1;sc.far=20;
+  sc.updateProjectionMatrix();key.shadow.bias=-.0008;scene.add(key);
+  const rim=new THREE.DirectionalLight(0x37e2d5,.5);rim.position.set(-5,3,-4);scene.add(rim);
+  const warm=new THREE.PointLight(0xffb066,.45,14);warm.position.set(2.2,3.2,2.6);scene.add(warm);
+
+  /* ---- 地面 ---- */
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshLambertMaterial({color:0x02050c}));
+  ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+  const grid=new THREE.GridHelper(24,24,0x4b7fbf,0x1f3d61);
+  grid.position.y=.012;grid.material.transparent=true;grid.material.opacity=.8;scene.add(grid);
+
+  const M={
+    body:new THREE.MeshStandardMaterial({color:0xf08a24,roughness:.5,metalness:.25}),
+    base:new THREE.MeshStandardMaterial({color:0x1b2434,roughness:.7,metalness:.3}),
+    joint:new THREE.MeshStandardMaterial({color:0x2a3550,roughness:.55,metalness:.45}),
+    steel:new THREE.MeshStandardMaterial({color:0x9fb0c8,roughness:.35,metalness:.6}),
+    sensor:new THREE.MeshStandardMaterial({color:0x101826,roughness:.3,metalness:.5}),
+    ctrl:new THREE.MeshStandardMaterial({color:0x22344f,roughness:.6,metalness:.3}),
+    power:new THREE.MeshStandardMaterial({color:0xd9a521,roughness:.5,metalness:.3}),
+    block:new THREE.MeshStandardMaterial({color:0x5b9dff,roughness:.45,metalness:.15})
+  };
+  function part(geo,mat,x,y,z,parent){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);
+    m.castShadow=true;m.receiveShadow=true;(parent||scene).add(m);return m;}
+  function anchor(x,y,z,parent){const o=new THREE.Object3D();o.position.set(x,y,z);(parent||scene).add(o);return o;}
+
+  /* ---- 底座与腰转 ---- */
+  part(new THREE.CylinderGeometry(.34,.38,.16,40),M.base,0,.08,0);
+  part(new THREE.CylinderGeometry(.26,.30,.06,40),M.steel,0,.19,0);
+  const turret=new THREE.Group();scene.add(turret);
+  part(new THREE.CylinderGeometry(.20,.25,.22,40),M.body,0,.33,0,turret);
+  part(new THREE.CylinderGeometry(.13,.13,.38,28),M.joint,0,Y0,0,turret).rotation.z=Math.PI/2;
+  /* ---- 大臂 / 小臂 / 腕 ---- */
+  const shoulder=new THREE.Group();shoulder.position.set(0,Y0,0);turret.add(shoulder);
+  part(new THREE.BoxGeometry(.17,L1,.15),M.body,0,L1/2,0,shoulder);
+  const elbow=new THREE.Group();elbow.position.set(0,L1,0);shoulder.add(elbow);
+  part(new THREE.CylinderGeometry(.11,.11,.30,24),M.joint,0,0,0,elbow).rotation.z=Math.PI/2;
+  part(new THREE.BoxGeometry(.13,L2,.12),M.body,0,L2/2,0,elbow);
+  const wrist=new THREE.Group();wrist.position.set(0,L2,0);elbow.add(wrist);
+  part(new THREE.CylinderGeometry(.085,.085,.24,22),M.joint,0,0,0,wrist).rotation.z=Math.PI/2;
+  part(new THREE.CylinderGeometry(.065,.065,.09,20),M.steel,0,.05,0,wrist);
+  part(new THREE.BoxGeometry(.32,.05,.11),M.joint,0,.105,0,wrist);
+  const fL=part(new THREE.BoxGeometry(.03,.20,.09),M.steel,-.135,.225,0,wrist);
+  const fR=part(new THREE.BoxGeometry(.03,.20,.09),M.steel,.135,.225,0,wrist);
+  /* 腕部相机（传感器），镜头朝下看着工件 */
+  part(new THREE.BoxGeometry(.09,.06,.07),M.sensor,0,.09,-.12,wrist);
+  const lens=new THREE.Mesh(new THREE.CylinderGeometry(.022,.022,.03,14),new THREE.MeshBasicMaterial({color:0x37e2d5}));
+  lens.position.set(0,.125,-.12);wrist.add(lens);
+
+  /* ---- 控制柜、电源、警示灯 ---- */
+  part(new THREE.BoxGeometry(.50,.72,.40),M.ctrl,-1.05,.36,.20);
+  const scr=new THREE.Mesh(new THREE.PlaneGeometry(.26,.16),new THREE.MeshBasicMaterial({color:0x2b6f8f}));
+  scr.position.set(-1.05,.50,.401);scene.add(scr);
+  part(new THREE.BoxGeometry(.38,.30,.30),M.power,-1.05,.15,-.50);
+  const lampMat=new THREE.MeshBasicMaterial({color:0x7ee787});
+  part(new THREE.CylinderGeometry(.018,.018,.78,10),M.steel,-.60,.39,-.30);
+  const lamp=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,.12,16),lampMat);lamp.position.set(-.60,.84,-.30);scene.add(lamp);
+
+  /* ---- 工位 A / B ---- */
+  function pad(p,color){part(new THREE.BoxGeometry(.40,.012,.40),M.base,p.x,.006,p.z);
+    const pl=new THREE.Mesh(new THREE.PlaneGeometry(.36,.36),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.30}));
+    pl.rotation.x=-Math.PI/2;pl.position.set(p.x,.014,p.z);scene.add(pl);
+    return anchor(p.x,.02,p.z+.28);}
+  const padA=pad(PAD_A,0x37e2d5), padB=pad(PAD_B,0x7ee787);
+
+  /* ---- 工件（当前工件 + 被运走的工件） ---- */
+  const blk=[0,1].map(()=>{const m=part(new THREE.BoxGeometry(BS,BS,BS),M.block,0,0,0);m.visible=false;return m;});
+
+  /* ---- 目标点 ---- */
+  const tgt=new THREE.Group();tgt.visible=false;scene.add(tgt);
+  tgt.add(new THREE.Mesh(new THREE.SphereGeometry(.04,18,12),new THREE.MeshBasicMaterial({color:0x7ee787})));
+  const stem=new THREE.Mesh(new THREE.CylinderGeometry(.006,.006,1,6),new THREE.MeshBasicMaterial({color:0x7ee787,transparent:true,opacity:.4}));
+  tgt.add(stem);
+  const tring=new THREE.Mesh(new THREE.RingGeometry(.07,.09,32),new THREE.MeshBasicMaterial({color:0x7ee787,transparent:true,opacity:.8,side:THREE.DoubleSide}));
+  tring.rotation.x=-Math.PI/2;tgt.add(tring);
+
+  /* ---- 安全光栅与工人 ---- */
+  const postMat=new THREE.MeshStandardMaterial({color:0xd9a521,roughness:.5,metalness:.3});
+  const safety=new THREE.Group();safety.visible=false;scene.add(safety);
+  part(new THREE.BoxGeometry(.05,1.30,.05),postMat,1.42,.65,.42,safety);
+  part(new THREE.BoxGeometry(.05,1.30,.05),postMat,1.42,.65,1.42,safety);
+  const beamMat=new THREE.MeshBasicMaterial({color:0x7ee787,transparent:true,opacity:.75});
+  for(let i=0;i<6;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(.012,.012,.95),beamMat);b.position.set(1.42,.22+i*.2,.92);safety.add(b);}
+  const person=new THREE.Group();person.visible=false;scene.add(person);
+  part(new THREE.CylinderGeometry(.085,.075,.42,16),M.base,0,.21,0,person);
+  part(new THREE.CylinderGeometry(.115,.10,.56,18),new THREE.MeshStandardMaterial({color:0x3b6ea8,roughness:.7}),0,.70,0,person);
+  part(new THREE.SphereGeometry(.105,20,14),new THREE.MeshStandardMaterial({color:0xe8b796,roughness:.7}),0,1.12,0,person);
+  part(new THREE.SphereGeometry(.12,20,10,0,Math.PI*2,0,Math.PI/2),postMat,0,1.13,0,person);
+  const personTop=anchor(0,1.38,0,person);
+  /* ---- 急停按钮 ---- */
+  part(new THREE.BoxGeometry(.18,.22,.18),postMat,1.66,.11,1.28,safety);
+  const estopMesh=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,.04,18),new THREE.MeshBasicMaterial({color:0xff6b7a}));
+  estopMesh.position.set(1.66,.24,1.28);safety.add(estopMesh);
+
+  /* ---- 六个部分在机身上的位置（第 2 站用） ---- */
+  const anchors=[
+    anchor(0,L1*.55,0,shoulder),   /* 机械本体 */
+    anchor(0,0,0,elbow),           /* 电机 */
+    anchor(0,.23,0,wrist),         /* 夹爪 */
+    anchor(0,.09,-.12,wrist),      /* 传感器 */
+    anchor(-1.05,.80,.20),         /* 控制器 */
+    anchor(-1.05,.36,-.50)         /* 电源 */
+  ];
+
+  R3={ok:true,renderer:rd,scene,camera,M,turret,shoulder,elbow,wrist,fL,fR,blk,tgt,stem,tring,
+    lampMat,beamMat,safety,person,personTop,padA,padB,anchors,vec:new THREE.Vector3()};
+  return R3;
+}
+function setPose(p,hold){
+  if(!R3||!R3.ok)return;
+  R3.turret.rotation.y=p.a1;R3.shoulder.rotation.x=p.a2;R3.elbow.rotation.x=p.a3;
+  R3.wrist.rotation.x=Math.PI-(p.a2+p.a3);            /* 腕部反转，让夹爪始终朝下 */
+  const fx=Math.max(.045+(1-(p.grip||0))*.09,hold?.105:0);
+  R3.fL.position.x=-fx;R3.fR.position.x=fx;
+}
+function setTarget(p){if(!R3||!R3.ok)return;R3.tgt.visible=!!p;if(!p)return;
+  R3.tgt.position.set(p.x,0,p.z);R3.tgt.children[0].position.y=p.y;
+  R3.stem.scale.y=Math.max(.001,p.y);R3.stem.position.y=p.y/2;R3.tring.position.y=.02;}
+function setBlocks(list){if(!R3||!R3.ok)return;R3.blk.forEach((m,i)=>{const b=list[i];m.visible=!!b;
+  if(b){m.position.set(b.x,b.y,b.z);m.rotation.y=b.yaw||0;}});}
+function setPerson(x){if(!R3||!R3.ok)return;R3.person.visible=x!=null;if(x!=null)R3.person.position.set(x,0,.92);}
+function setCurtain(mode){if(!R3||!R3.ok)return;
+  R3.beamMat.color.setHex(mode==='on'?0x7ee787:mode==='broken'?0xff6b7a:0x55647c);
+  R3.beamMat.opacity=mode==='off'?.3:.8;}
+function setLamp(c){if(R3&&R3.ok)R3.lampMat.color.setHex(c);}
+function setSafety(on){if(R3&&R3.ok)R3.safety.visible=!!on;}
+function hi(mat,on,t){if(!mat)return;
+  if(on){mat.emissive.setHex(0x1e9c94);mat.emissiveIntensity=.55+.45*Math.sin(t*5);}
+  else{mat.emissive.setHex(0x000000);mat.emissiveIntensity=1;}}
+function render3D(){if(!R3||!R3.ok)return;
+  const ce=Math.cos(CAM.el),se=Math.sin(CAM.el);
+  R3.camera.position.set(CAM.tx+CAM.dist*ce*Math.sin(CAM.az),CAM.ty+CAM.dist*se,CAM.tz+CAM.dist*ce*Math.cos(CAM.az));
+  R3.camera.lookAt(CAM.tx,CAM.ty,CAM.tz);
+  R3.renderer.render(R3.scene,R3.camera);}
+function proj3(obj){obj.getWorldPosition(R3.vec);R3.vec.project(R3.camera);
+  return {x:(R3.vec.x*.5+.5)*W,y:(R3.vec.y*-.5+.5)*H,ok:R3.vec.z<1};}
+function noWebGL(){
+  if(R3&&R3.ok)return false;
+  ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  T('当前浏览器未启用 WebGL，三维演示无法显示',W/2,H/2,17,C.muted,'center');
+  return true;
+}
+/* 逆运动学：给定夹持中心的目标位置，求三个关节角（肘向上 / 肘向下两种解） */
+function ik(t){
+  const a1=Math.atan2(t.x,t.z);
+  const r=Math.hypot(t.x,t.z), d=(t.y+TG)-Y0;
+  const D=clamp(Math.hypot(r,d),Math.abs(L1-L2)+.08,L1+L2-.01);
+  const phi=Math.atan2(r,d);
+  const al=Math.acos(clamp((L1*L1+D*D-L2*L2)/(2*L1*D),-1,1));
+  const ga=Math.acos(clamp((L1*L1+L2*L2-D*D)/(2*L1*L2),-1,1));
+  const up=S.elbowUp!==false;
+  return {a1,a2:up?phi-al:phi+al,a3:up?Math.PI-ga:-(Math.PI-ga)};
+}
+/* 正运动学：由关节角求夹持中心的位置 */
+function fk(p){
+  const a23=p.a2+p.a3;
+  const r=L1*Math.sin(p.a2)+L2*Math.sin(a23);
+  const y=Y0+L1*Math.cos(p.a2)+L2*Math.cos(a23)-TG;
+  return {x:r*Math.sin(p.a1),y,z:r*Math.cos(p.a1)};
+}
+function padLabels(){
+  if(!R3||!R3.ok)return;
+  [[R3.padA,'A',C.cyan],[R3.padB,'B',C.green]].forEach(([o,n,c])=>{const q=proj3(o);if(!q.ok)return;
+    dot(q.x,q.y,13,'rgba(6,12,24,.8)',c,2);T(n,q.x,q.y+5,14,c,'center','700');});
+}
+/* 每帧先把三维场景恢复到“空”状态，再由各站按需摆放 */
+function scene3(){
+  setTarget(null);setBlocks([]);setPerson(null);setSafety(false);setCurtain('off');setLamp(0x7ee787);
+  PARTS.forEach(p=>hi(R3.M[p.mat],false));
+}
+
+/* ========================= 状态 ========================= */
+const $=id=>document.getElementById(id);
+let cur=0,S={},stepIdx=0,pageReveals=[];
+function fb(s,cls){const e=$('fb');e.textContent=s||'';e.className='fb'+(cls?' '+cls:'');}
+const JMAP={j1:'a1',j2:'a2',j3:'a3'};
+const sl=(id,label,min,max,step,val,fmt)=>`<div class="sline"><span>${label}</span><b id="${id}v">${fmt(val)}</b></div>`+
+  `<input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${val}">`;
+function animGrip(dt){const p=S.pose;if(!p)return;p.grip+=clamp(S.gripT-p.grip,-dt*5,dt*5);}
+function newBlock(){return {x:PAD_A.x,y:REST,z:PAD_A.z,yaw:0,held:false,vy:0,fell:false};}
+/* 夹爪闭合时夹住工件，张开时松手；松在半空会掉下去 */
+function graspUpdate(dt){
+  const b=S.block,p=S.pose;if(!b||!p)return;
+  const tip=fk(p);
+  if(!b.held){
+    if(p.grip>.5&&Math.hypot(tip.x-b.x,tip.z-b.z)<.08&&Math.abs(tip.y-b.y)<.10)b.held=true;
+  }else{
+    b.x=tip.x;b.z=tip.z;b.y=tip.y;b.yaw=p.a1;
+    if(p.grip<.5){b.held=false;b.vy=0;b.fell=b.y>REST+.06;}
+  }
+  if(!b.held&&b.y>REST){b.vy-=6*dt;b.y+=b.vy*dt;if(b.y<=REST){b.y=REST;b.vy=0;}}
+}
+
+/* ---------- 第 1 站：卡片图标 ---------- */
+const ICON={
+  arm(cx,cy){ctx.strokeStyle=C.orange;ctx.lineWidth=9;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();ctx.moveTo(cx-26,cy+30);ctx.lineTo(cx-26,cy+6);ctx.lineTo(cx+2,cy-24);ctx.lineTo(cx+28,cy-6);ctx.stroke();
+    rr(cx-42,cy+30,32,10,3,'#8fa3c8');
+    ctx.strokeStyle='#8fa3c8';ctx.lineWidth=4;ctx.beginPath();
+    ctx.moveTo(cx+28,cy-6);ctx.lineTo(cx+22,cy+8);ctx.moveTo(cx+28,cy-6);ctx.lineTo(cx+36,cy+4);ctx.stroke();
+    dot(cx-26,cy+6,4,C.bg);dot(cx+2,cy-24,4,C.bg);},
+  vac(cx,cy){dot(cx,cy,32,'#1b2c4a',C.cyan,3);dot(cx,cy,12,null,C.muted,2);dot(cx,cy-20,5,C.gold);
+    ctx.strokeStyle=C.cyan;ctx.lineWidth=2;ctx.setLineDash([4,5]);ctx.beginPath();ctx.arc(cx,cy,44,-2.4,-.7);ctx.stroke();ctx.setLineDash([]);},
+  drone(cx,cy){ctx.strokeStyle='#33507f';ctx.lineWidth=6;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(cx-26,cy-20);ctx.lineTo(cx+26,cy+20);ctx.moveTo(cx+26,cy-20);ctx.lineTo(cx-26,cy+20);ctx.stroke();
+    [[-26,-20],[26,-20],[26,20],[-26,20]].forEach(p=>{ctx.strokeStyle='rgba(255,255,255,.4)';ctx.lineWidth=2;
+      ctx.beginPath();ctx.ellipse(cx+p[0],cy+p[1],15,5,0,0,7);ctx.stroke();});
+    rr(cx-13,cy-9,26,18,5,'#1b2c4a',C.blue,2);},
+  door(cx,cy){rr(cx-38,cy-36,76,76,4,'#122036',C.muted,2);
+    rr(cx-34,cy-30,33,66,2,'#1b2c4a',C.blue,1.5);rr(cx+1,cy-30,33,66,2,'#1b2c4a',C.blue,1.5);
+    rr(cx-6,cy-45,12,6,2,C.gold);
+    arrow(cx-8,cy+2,cx-26,cy+2,C.cyan,2,6);arrow(cx+8,cy+2,cx+26,cy+2,C.cyan,2,6);},
+  micro(cx,cy){rr(cx-44,cy-28,88,56,6,'#122036',C.muted,2);rr(cx-36,cy-20,48,40,4,'#0a1425',C.blue,1.5);
+    dot(cx+26,cy-10,6,C.gold);dot(cx+26,cy+10,6,C.gold);
+    ctx.strokeStyle=C.cyan;ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx-12,cy,12,.3,2.6);ctx.stroke();},
+  lift(cx,cy){rr(cx-30,cy-38,60,80,4,'#122036',C.muted,2);
+    ctx.strokeStyle=C.blue;ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(cx,cy-22);ctx.lineTo(cx,cy+40);ctx.stroke();
+    ctx.fillStyle=C.cyan;ctx.beginPath();ctx.moveTo(cx-14,cy-28);ctx.lineTo(cx-6,cy-28);ctx.lineTo(cx-10,cy-36);ctx.fill();
+    ctx.fillStyle=C.orange;ctx.beginPath();ctx.moveTo(cx+6,cy-30);ctx.lineTo(cx+14,cy-30);ctx.lineTo(cx+10,cy-22);ctx.fill();}
+};
+const CARDS=[
+  {k:'arm',   n:'工厂机械臂', ok:true,  why:'能按程序搬运、焊接、喷涂，换程序就换工作'},
+  {k:'vac',   n:'扫地机器人', ok:true,  why:'能感知障碍和灰尘，自己规划路线'},
+  {k:'drone', n:'无人机',     ok:true,  why:'能感知姿态和位置，按程序自己保持平衡'},
+  {k:'door',  n:'自动门',     ok:false, why:'能感应人，但只会开门，不会做别的任务'},
+  {k:'micro', n:'微波炉',     ok:false, why:'只会按时间加热，不知道食物熟没熟'},
+  {k:'lift',  n:'电梯',       ok:false, why:'只会在固定的楼层之间上下'}
+];
+const CW=220,CH=164,CG=20,GX=30,GY=26;
+const cardRect=i=>({x:GX+(i%3)*(CW+CG),y:GY+((i/3)|0)*(CH+CG)});
+
+/* ---------- 第 2 站：机器人的六个部分 ---------- */
+const PARTS=[
+  {n:'机械本体',s:'骨架、连杆、关节——像人的骨骼',mat:'body'},
+  {n:'电机',s:'装在关节里，把电变成转动——像肌肉',mat:'joint'},
+  {n:'夹爪',s:'机器人的手：夹爪、吸盘、焊枪都能换',mat:'steel'},
+  {n:'传感器',s:'摄像头、接近传感器——像眼睛',mat:'sensor'},
+  {n:'控制器',s:'控制柜里的电脑，程序就装在它里面——像大脑',mat:'ctrl'},
+  {n:'电源',s:'把电送到每一个电机——像心脏',mat:'power'}
+];
+
+/* ---------- 第 6 站：指令 ---------- */
+const INS=[
+  {n:'移到 A 上方',d:1.0,f:()=>({x:PAD_A.x,y:HIGH,z:PAD_A.z})},
+  {n:'下降到 A',  d:.8, f:()=>({x:PAD_A.x,y:REST,z:PAD_A.z})},
+  {n:'夹爪闭合',  d:.5, g:1},
+  {n:'上升',      d:.8, f:()=>({x:null,y:HIGH,z:null})},
+  {n:'移到 B 上方',d:1.1,f:()=>({x:PAD_B.x,y:HIGH,z:PAD_B.z})},
+  {n:'下降到 B',  d:.8, f:()=>({x:PAD_B.x,y:REST,z:PAD_B.z})},
+  {n:'夹爪张开',  d:.5, g:0},
+  {n:'上升',      d:.8, f:()=>({x:null,y:HIGH,z:null})}
+];
+const RIGHT=[0,1,2,3,4,5,6,7];
+function progHTML(){
+  return S.list.map((id,i)=>`<div class="pitem"><span class="pn">${i+1}</span><span class="pt">${INS[id].n}</span>`+
+    `<button data-act="mv" data-i="${i}" data-d="-1" ${i===0?'disabled':''} title="上移">↑</button>`+
+    `<button data-act="mv" data-i="${i}" data-d="1" ${i===S.list.length-1?'disabled':''} title="下移">↓</button></div>`).join('');
+}
+function prepStep(){
+  const r=S.run,ins=INS[S.list[r.i]];
+  r.from=Object.assign({},S.pose);
+  if(ins.f){const tg=ins.f(),tip=fk(S.pose);
+    const p=ik({x:tg.x==null?tip.x:tg.x,y:tg.y,z:tg.z==null?tip.z:tg.z});
+    r.to={a1:p.a1,a2:p.a2,a3:p.a3,grip:S.pose.grip};}
+  else r.to=Object.assign({},S.pose,{grip:ins.g});
+  r.t=0;
+}
+function startRun(loop){const r=S.run;if(r.active)return;r.loop=!!loop;r.i=0;r.active=true;prepStep();}
+function endRun(){
+  const r=S.run,b=S.block;r.active=false;
+  const ok=!b.held&&!b.fell&&Math.hypot(b.x-PAD_B.x,b.z-PAD_B.z)<.14;
+  if(ok){
+    S.ok6=true;S.count++;
+    if(r.loop&&S.left>0){S.left--;S.out=Object.assign({},b);S.block=null;S.endMsg=S.left===0;}
+    else fb(r.loop?'循环结束：一共搬了 '+S.count+' 个，一次都没出错。':'✔ 程序正确！顺序对了，动作就一步一步自动完成。','good');
+  }else{
+    S.ok6=false;
+    let k=0;while(k<8&&S.list[k]===RIGHT[k])k++;
+    fb('✘ 工件没送到 B。第 '+(k+1)+' 步应该是“'+INS[RIGHT[k]].n+'”，你排的是“'+INS[S.list[k]].n+'”。','bad');
+  }
+  const lb=$('loop6');if(lb)lb.disabled=!S.ok6;
+}
+
+/* ---------- 第 7 站：分拣 ---------- */
+const SEQ=['r','b','g','r','b','r','g','b'];
+const COLS={r:'#ff6b7a',b:'#5b9dff',g:'#7ee787'}, CN={r:'红色',b:'蓝色',g:'绿色'};
+const DN={D:'1 号箱',U:'2 号箱',M:'直行'}, WANT={r:'D',b:'U',g:'M'};
+const RGB={r:[230,90,110],b:[80,150,255],g:[110,220,130]};
+
+/* ---------- 第 8 站：力反馈 ---------- */
+const EGGS=[{n:'普通鸡蛋',min:38,max:72},{n:'大号鸭蛋',min:52,max:84},{n:'沾了油的蛋',min:66,max:93}];
+
+/* ---------- 第 9 站：机器视觉 ---------- */
+const GW=12,GH=9,CS=40;
+const BLK=[{c0:5,c1:8,r0:3,r1:5,lo:188,sp:52},{c0:2,c1:4,r0:5,r1:7,lo:188,sp:52},{c0:7,c1:9,r0:1,r1:3,lo:120,sp:30}];
+const rnd=(i,j,k)=>{const v=Math.sin(i*12.9898+j*78.233+k*37.719)*43758.5453;return v-Math.floor(v);};
+const IMGS=BLK.map((b,k)=>{const v=[];
+  for(let j=0;j<GH;j++){v.push([]);for(let i=0;i<GW;i++){
+    const inb=i>=b.c0&&i<=b.c1&&j>=b.r0&&j<=b.r1;
+    v[j].push(Math.round(inb?b.lo+rnd(i,j,k)*b.sp:22+i*3+j*2+rnd(i,j,k)*16));}}
+  return {v,cx:(b.c0+b.c1+1)/2,cy:(b.r0+b.r1+1)/2};});
+
+/* ---------- 第 10 站：流水线 ---------- */
+const WORK=5, ROBX=[170,320,470,620];
+
+/* ========================= 12 站：每站一句 + 一组控件 + 一幅演示 ========================= */
+const steps=[
+/* 0 */{
+ k:'第 1 站 · 观察', t:'哪些是机器人？',
+ brief:'右边的机器，<em>哪些算机器人</em>？点卡片标出来，再提交。',
+ ctrls:()=>`<div class="row"><button class="primary" data-act="submit1">提交</button><button data-act="reset1">重来</button></div>`,
+ reset:()=>{S.pick={};S.done1=false;},
+ draw:()=>{bg();
+   T('点卡片：机器人 / 不是机器人',W/2,18,14,C.muted,'center');
+   CARDS.forEach((c,i)=>{const r=cardRect(i),m=S.pick[i]||0;
+     const st=S.done1?((c.ok?m===1:m===2)?1:-1):0;
+     const bd=st===1?C.green:st===-1?C.red:(m===1?C.cyan:m===2?'#6f7f9c':C.line);
+     rr(r.x,r.y,CW,CH,14,'#122036',bd,st?2.5:1.5);
+     ICON[c.k](r.x+CW/2,r.y+64);
+     T(c.n,r.x+CW/2,r.y+116,18,C.text,'center','700');
+     if(S.done1){
+       T((c.ok?'✔ ':'✘ ')+(m===1?'机器人':m===2?'不是机器人':'没选'),r.x+12,r.y+22,14,st===1?C.green:C.red,'left','700');
+       wrap(c.why,r.x+12,r.y+138,CW-24,16,12,C.muted);
+     }else if(m)T(m===1?'机器人':'不是机器人',r.x+12,r.y+22,14,m===1?C.cyan:'#9fb0c8','left','700');
+   });
+   if(S.done1){
+     T('机器人 = 感知环境 + 按程序决策 + 动手执行',W/2,414,20,C.gold,'center','700');
+     T('机器人没有唯一的严格定义；能按程序完成不同任务的自动机器，通常就叫机器人。',W/2,444,13,C.muted,'center');
+   }else T('先自己判断，再提交。',W/2,420,16,C.muted,'center');
+ },
+ click:(x,y)=>{for(let i=0;i<CARDS.length;i++){const r=cardRect(i);
+   if(x>=r.x&&x<=r.x+CW&&y>=r.y&&y<=r.y+CH){
+     if(S.done1){fb(CARDS[i].n+'：'+CARDS[i].why,CARDS[i].ok?'good':'bad');return;}
+     S.pick[i]=((S.pick[i]||0)+1)%3;}}}
+},
+/* 1 */{
+ k:'第 2 站 · 拆解', t:'一台机器人由哪几部分组成？',
+ brief:'点一个部分，<em>在机器人身上找到它</em>，再说说它像人的什么。',
+ ctrls:()=>`<div class="grid2">`+PARTS.map((p,i)=>
+   `<button class="part" data-act="part" data-i="${i}"><b>${i+1} ${p.n}</b><span>${p.s.split('——')[1]||''}</span></button>`).join('')+`</div>`,
+ reset:()=>{S.part=-1;S.tags=[];},
+ d3:true, cam:{az:.62,el:.40,dist:3.9,tx:-.2,ty:.6,tz:.4},
+ tick3:(dt,t)=>{scene3();setPose(HOME);PARTS.forEach((p,i)=>hi(R3.M[p.mat],i===S.part,t));},
+ draw:()=>{if(noWebGL())return;hud();
+   S.tags=[];
+   PARTS.forEach((p,i)=>{const q=proj3(R3.anchors[i]);if(!q.ok)return;S.tags.push({x:q.x,y:q.y,i});
+     const on=i===S.part;
+     dot(q.x,q.y,on?15:10,on?C.cyan:'rgba(6,12,24,.82)',on?'#06122b':C.cyan,2);
+     T((i+1)+'',q.x,q.y+5,on?15:12,on?'#06122b':C.cyan,'center','700');});
+   if(S.part>=0){const p=PARTS[S.part];plate(W/2-210,H-96,420,74);
+     T((S.part+1)+'  '+p.n,W/2,H-62,20,C.cyan,'center','700');
+     T(p.s,W/2,H-36,15,C.text,'center');}
+   else{plate(W/2-140,H-62,280,42);T('点左边的卡片，或点机器人身上的数字',W/2,H-35,14,C.muted,'center');}
+ },
+ click:(x,y)=>{let best=-1,bd=20*20;S.tags.forEach(t=>{const d=(t.x-x)*(t.x-x)+(t.y-y)*(t.y-y);if(d<bd){bd=d;best=t.i;}});
+   if(best>=0){S.part=best;document.querySelectorAll('.part').forEach((b,j)=>b.classList.toggle('sel',j===best));}}
+},
+/* 2 */{
+ k:'第 3 站 · 关节', t:'它是怎么动的？',
+ brief:'拖动滑块，<em>每个关节单独转</em>。数一数：它有几个能自己动的关节？',
+ ctrls:()=>sl('j1','底座转',-120,120,1,Math.round(S.pose.a1*DEG),v=>v+'°')
+   +sl('j2','大臂',-20,120,1,Math.round(S.pose.a2*DEG),v=>v+'°')
+   +sl('j3','小臂',-60,140,1,Math.round(S.pose.a3*DEG),v=>v+'°')
+   +`<div class="row"><button data-act="grip">夹爪：<span id="gt">${S.gripT?'闭合':'张开'}</span></button><button data-act="home3">复位</button></div>
+      <div class="row"><span class="q">几个关节？</span><button data-act="ans3" data-n="2">2</button><button data-act="ans3" data-n="3">3</button><button data-act="ans3" data-n="4">4</button><button data-act="ans3" data-n="6">6</button></div>`,
+ reset:()=>{S.pose=Object.assign({},HOME);S.gripT=0;},
+ slide:(id,v)=>{S.pose[JMAP[id]]=v*RAD;$(id+'v').textContent=v+'°';},
+ d3:true,
+ tick:(dt)=>{animGrip(dt);},
+ tick3:()=>{scene3();setPose(S.pose);},
+ draw:()=>{if(noWebGL())return;hud();
+   const p=S.pose;
+   plate(18,18,150,104);T('关节角',30,42,13,C.muted);
+   T('底座 '+Math.round(p.a1*DEG)+'°',30,64,15,C.orange,'left','700');
+   T('大臂 '+Math.round(p.a2*DEG)+'°',30,86,15,C.orange,'left','700');
+   T('小臂 '+Math.round(p.a3*DEG)+'°',30,108,15,C.orange,'left','700');
+   T('每个关节都能单独转——这叫“自由度”',W/2,H-22,14,C.muted,'center');
+ }
+},
+/* 3 */{
+ k:'第 4 站 · 手动', t:'你来当它的控制器',
+ brief:'把工件从 <em>A 搬到 B</em>：对准 A → 闭合夹爪 → 搬到 B → 张开。',
+ ctrls:()=>sl('j1','底座转',-120,120,1,Math.round(S.pose.a1*DEG),v=>v+'°')
+   +sl('j2','大臂',-20,120,1,Math.round(S.pose.a2*DEG),v=>v+'°')
+   +sl('j3','小臂',-60,140,1,Math.round(S.pose.a3*DEG),v=>v+'°')
+   +`<div class="row"><button class="primary" data-act="grip">夹爪：<span id="gt">${S.gripT?'闭合':'张开'}</span></button><button data-act="reset4">重来</button></div>`,
+ reset:()=>{S.pose=Object.assign({},HOME);S.gripT=0;S.block=newBlock();S.t4=0;S.win=false;},
+ slide:(id,v)=>{S.pose[JMAP[id]]=v*RAD;$(id+'v').textContent=v+'°';},
+ d3:true,
+ tick:(dt)=>{animGrip(dt);graspUpdate(dt);S.t4+=dt;
+   const b=S.block;
+   if(!S.win&&!b.held&&b.y<=REST+.01&&Math.hypot(b.x-PAD_B.x,b.z-PAD_B.z)<.13){S.win=true;
+     fb('搬到了！用了 '+S.t4.toFixed(0)+' 秒。手动控制要一直盯着、反复微调——工厂里靠的是程序。','good');}},
+ tick3:()=>{scene3();setPose(S.pose,S.block.held);setBlocks([S.block]);},
+ draw:()=>{if(noWebGL())return;hud();padLabels();
+   const tip=fk(S.pose),b=S.block;
+   const dA=Math.hypot(tip.x-PAD_A.x,tip.z-PAD_A.z),dB=Math.hypot(tip.x-PAD_B.x,tip.z-PAD_B.z);
+   plate(18,18,200,96);T('夹爪位置',30,42,13,C.muted);
+   T('离 A '+dA.toFixed(2)+' m',30,66,15,dA<.08?C.green:C.text,'left','700');
+   T('离 B '+dB.toFixed(2)+' m',30,90,15,dB<.13?C.green:C.text,'left','700');
+   plate(W-218,18,200,96);T('工件',W-206,42,13,C.muted);
+   T(b.held?'已夹住':(S.win?'已放在 B':'还在 A'),W-206,68,18,C.green,'left','700');
+   T('高度差 '+Math.abs(tip.y-b.y).toFixed(2)+' m',W-206,92,13,Math.abs(tip.y-b.y)<.10?C.green:C.muted);
+   if(S.win)T('✔ 搬到了 B',W/2,H-20,18,C.green,'center','700');
+   else T(b.held?'搬到 B 上方，对准后张开夹爪':'对准 A：离 A 小于 0.08 m、高度差小于 0.10 m，再闭合夹爪',W/2,H-20,14,C.gold,'center');
+ }
+},
+/* 4 */{
+ k:'第 5 站 · 坐标', t:'告诉它“去哪里”',
+ brief:'不用管关节转多少度。<em>拖动绿色目标点</em>，看它自己怎么算。',
+ ctrls:()=>sl('h5','目标高度',10,60,1,Math.round(S.tgt.y*100),v=>(v/100).toFixed(2)+' m')
+   +`<div class="row"><button data-act="flip5">姿势：<span id="pose5">${S.elbowUp?'肘向上':'肘向下'}</span></button>
+      <button class="primary" data-act="grip">夹爪：<span id="gt">${S.gripT?'闭合':'张开'}</span></button></div>`,
+ reset:()=>{S.tgt={x:.15,y:HIGH,z:1.0};S.elbowUp=true;S.pose=Object.assign({},HOME);S.gripT=0;S.block=newBlock();},
+ slide:(id,v)=>{S.tgt.y=v/100;$('h5v').textContent=(v/100).toFixed(2)+' m';},
+ d3:true,
+ tick:(dt)=>{animGrip(dt);
+   const p=ik(S.tgt),k=Math.min(1,dt*14);
+   S.pose.a1+=(p.a1-S.pose.a1)*k;S.pose.a2+=(p.a2-S.pose.a2)*k;S.pose.a3+=(p.a3-S.pose.a3)*k;
+   graspUpdate(dt);},
+ tick3:()=>{scene3();setPose(S.pose,S.block.held);setBlocks([S.block]);setTarget(S.tgt);},
+ drag:(x,y)=>{if(!R3||!R3.ok||!ray)return;
+   ndc.set(x/W*2-1,-(y/H*2-1));ray.setFromCamera(ndc,R3.camera);
+   groundPlane.constant=-S.tgt.y;if(!ray.ray.intersectPlane(groundPlane,hitP))return;
+   S.tgt.x=clamp(hitP.x,-.95,.95);S.tgt.z=clamp(hitP.z,.30,1.30);},
+ draw:()=>{if(noWebGL())return;hud();padLabels();
+   const p=S.pose;
+   plate(18,18,236,96);T('目标点（你给的）',30,42,13,C.muted);
+   T('x '+S.tgt.x.toFixed(2)+'  y '+S.tgt.y.toFixed(2)+'  z '+S.tgt.z.toFixed(2),30,66,14,C.green,'left','700');
+   T('离机器人 '+Math.hypot(S.tgt.x,S.tgt.z).toFixed(2)+' m',30,90,13,C.muted);
+   plate(W-254,18,236,96);T('关节角（电脑算出来的）',W-30,42,13,C.muted,'right');
+   T('底座 '+Math.round(p.a1*DEG)+'°  大臂 '+Math.round(p.a2*DEG)+'°',W-30,66,14,C.cyan,'right','700');
+   T('小臂 '+Math.round(p.a3*DEG)+'°',W-30,90,14,C.cyan,'right','700');
+   T('同一个指令“去这里”，关节角每一刻都不一样',W/2,H-20,14,C.muted,'center');
+ }
+},
+/* 5 */{
+ k:'第 6 站 · 编程', t:'把动作写成程序',
+ brief:'把 8 条指令<em>排成正确的顺序</em>，再运行。顺序错了，结果就全错。',
+ ctrls:()=>`<div class="prog" id="prog">${progHTML()}</div>
+   <div class="row"><button class="primary" data-act="run6">运行</button><button data-act="loop6" id="loop6" disabled>循环 5 次</button><button data-act="reset6">复位</button></div>`,
+ reset:()=>{S.pose=Object.assign({},HOME);S.gripT=0;S.block=newBlock();S.out=null;S.elbowUp=true;
+   S.list=[2,0,1,3,6,4,5,7];S.run={active:false,i:0,t:0,loop:false,from:null,to:null};
+   S.ok6=false;S.count=0;S.left=0;S.endMsg=false;},
+ d3:true,
+ tick:(dt)=>{const r=S.run;
+   if(r.active){
+     r.t+=dt/INS[S.list[r.i]].d;const k=ease(Math.min(1,r.t)),a=r.from,b=r.to;
+     S.pose.a1=lerp(a.a1,b.a1,k);S.pose.a2=lerp(a.a2,b.a2,k);S.pose.a3=lerp(a.a3,b.a3,k);S.pose.grip=lerp(a.grip,b.grip,k);
+     if(r.t>=1){r.i++;if(r.i>=S.list.length)endRun();else prepStep();}
+   }
+   graspUpdate(dt);
+   if(S.out){S.out.x+=1.9*dt;
+     if(S.out.x>2.6){S.out=null;
+       if(S.left>0){S.block=newBlock();S.block.y=.62;S.run.i=0;S.run.active=true;prepStep();}
+       else if(S.endMsg){S.endMsg=false;fb('循环结束：一共搬了 '+S.count+' 个，一次都没出错。','good');}}}
+ },
+ tick3:()=>{scene3();setPose(S.pose,S.block&&S.block.held);setBlocks([S.block,S.out]);},
+ draw:()=>{if(noWebGL())return;hud();padLabels();
+   const r=S.run;
+   plate(W/2-170,16,340,46);
+   T(r.active?('第 '+(r.i+1)+' 步：'+INS[S.list[Math.min(r.i,7)]].n):(S.ok6?'✔ 程序正确':'排好顺序，点“运行”'),W/2,45,17,
+     r.active?C.cyan:(S.ok6?C.green:C.text),'center','700');
+   if(S.count)T('已搬运 '+S.count+' 个',W-30,42,15,C.gold,'right','700');
+   document.querySelectorAll('#prog .pitem').forEach((e,j)=>e.classList.toggle('cur',r.active&&j===r.i));
+ }
+},
+/* 6 */{
+ k:'第 7 站 · 传感器', t:'给它装上“眼睛”',
+ brief:'传送带送来三种颜色的箱子。<em>给每种颜色定一条规则</em>，再启动。',
+ ctrls:()=>`<div class="task">任务：<b style="color:#ff6b7a">红</b> → 1 号箱　<b style="color:#5b9dff">蓝</b> → 2 号箱　<b style="color:#7ee787">绿</b> → 直行</div>`
+   +['r','b','g'].map(k=>`<div class="rule"><span><i class="dot ${k}"></i>${CN[k]}</span>`
+     +['D','U','M'].map(d=>`<button data-act="rule" data-k="${k}" data-d="${d}" class="${S.rule[k]===d?'sel':''}">${DN[d]}</button>`).join('')+'</div>').join('')
+   +`<div class="row"><button class="primary" data-act="belt">启动传送带</button><button data-act="beltreset">重来</button></div>`,
+ reset:()=>{S.rule={r:'M',b:'M',g:'M'};S.belt={on:false,items:[],next:0,t:0,ok:0,bad:0};},
+ tick:(dt)=>{const b=S.belt;if(!b.on)return;
+   b.t+=dt;
+   if(b.next<SEQ.length&&b.t>=b.next*2.6+.5){b.items.push({c:SEQ[b.next],x:-30,y:0,st:'belt',want:null,judged:false});b.next++;}
+   b.items.forEach(it=>{
+     if(it.st==='belt'){it.x+=70*dt;
+       if(it.x>=470){it.judged=true;it.want=S.rule[it.c];it.st=it.want==='D'?'down':it.want==='U'?'pass2':'pass';}
+     }else if(it.st==='pass2'){it.x+=70*dt;if(it.x>=600)it.st='up';}
+     else if(it.st==='down'){it.y+=95*dt;if(it.y>=146)it.st='done';}
+     else if(it.st==='up'){it.y-=95*dt;if(it.y<=-146)it.st='done';}
+     else if(it.st==='pass'){it.x+=70*dt;if(it.x>W+30)it.st='done';}
+   });
+   const left=[];
+   b.items.forEach(it=>{
+     if(it.st!=='done'){left.push(it);return;}
+     if(it.want===WANT[it.c])b.ok++;
+     else{b.bad++;fb(CN[it.c]+'箱子被送到了'+(it.want==='D'?' 1 号箱':it.want==='U'?' 2 号箱':'直行道')+'——这条规则定错了。','bad');}
+   });
+   b.items=left;
+   if(b.next>=SEQ.length&&!b.items.length){b.on=false;
+     fb(b.bad?'分拣完成：'+b.ok+' 个正确，'+b.bad+' 个错误。改改规则再试。':'分拣完成：8 个全部正确！传感器读颜色，控制器查规则，推杆执行。',b.bad?'bad':'good');}
+ },
+ draw:()=>{bg();
+   const b=S.belt;
+   T('传感器把颜色读成数字 → 控制器按规则判断 → 推杆执行',W/2,24,14,C.muted,'center');
+   /* 传送带 */
+   rr(0,196,700,88,0,'#152238',C.line,1);
+   ctx.strokeStyle='rgba(255,255,255,.06)';ctx.lineWidth=2;
+   const off=b.on?(b.t*70)%40:0;
+   for(let x=-40+off;x<700;x+=40){ctx.beginPath();ctx.moveTo(x,200);ctx.lineTo(x-18,280);ctx.stroke();}
+   /* 料箱 */
+   rr(424,352,92,78,8,'#122036',C.cyan,1.5);T('1 号箱',470,368,12,C.cyan,'center');
+   rr(554,50,92,78,8,'#122036',C.blue,1.5);T('2 号箱',600,66,12,C.blue,'center');
+   rr(704,190,54,100,8,'#122036',C.green,1.5);T('3 号',731,206,12,C.green,'center');T('箱',731,222,12,C.green,'center');
+   /* 推杆 */
+   rr(452,138,36,46,6,'#1b2c4a',C.muted,1.5);rr(582,296,36,46,6,'#1b2c4a',C.muted,1.5);
+   let rod1=196,rod2=284;
+   b.items.forEach(it=>{if(it.st==='down')rod1=Math.min(284,196+it.y);if(it.st==='up')rod2=Math.max(196,284+it.y);});
+   rr(464,184,12,rod1-184,3,'#8fa3c8');rr(594,rod2,12,296-rod2,3,'#8fa3c8');
+   /* 传感器 */
+   let sensed=null;b.items.forEach(it=>{if(it.st==='belt'&&Math.abs(it.x-330)<30)sensed=it;});
+   ctx.strokeStyle=sensed?COLS[sensed.c]:'rgba(55,226,213,.45)';ctx.lineWidth=2;ctx.setLineDash([5,5]);
+   ctx.beginPath();ctx.moveTo(330,122);ctx.lineTo(330,196);ctx.stroke();ctx.setLineDash([]);
+   if(sensed)dot(330,196,6,COLS[sensed.c]);
+   rr(270,56,120,66,8,'#122036',C.cyan,1.5);T('颜色传感器',330,76,12,C.muted,'center');
+   if(sensed){const c=RGB[sensed.c];
+     T('R '+c[0]+'  G '+c[1]+'  B '+c[2],330,98,13,COLS[sensed.c],'center','700');
+     T(CN[sensed.c],330,114,12,C.text,'center');}
+   else T('等待箱子…',330,102,13,C.muted,'center');
+   /* 箱子 */
+   b.items.forEach(it=>rr(it.x-22,218+it.y,44,44,5,COLS[it.c],'rgba(255,255,255,.25)',1));
+   /* 统计 */
+   plate(20,366,176,84);T('正确 '+b.ok+' 个',34,396,18,C.green,'left','700');T('错误 '+b.bad+' 个',34,428,18,b.bad?C.red:C.muted,'left','700');
+   if(!b.on&&!b.next)T('先定规则，再启动传送带',W/2,452,13,C.muted,'center');
+ }
+},
+/* 7 */{
+ k:'第 8 站 · 反馈', t:'力度刚刚好',
+ brief:'夹碎和滑落都算失败。<em>打开力反馈</em>，看它怎么自己拿稳。',
+ ctrls:()=>sl('f8','夹爪力度',0,100,1,Math.round(S.force),v=>v+'%')
+   +`<div class="row"><button class="primary" data-act="fb8" id="fb8b">${S.fbOn?'关闭力反馈':'打开力反馈'}</button></div>
+      <div class="row"><button data-act="egg8">换一颗蛋</button><button data-act="reset8">复原</button></div>`,
+ reset:()=>{S.force=50;S.fbOn=false;S.egg=0;S.st='ok';S.tm=0;S.ey=0;S.vy=0;},
+ slide:(id,v)=>{S.force=v;$('f8v').textContent=v+'%';S.st='ok';S.tm=0;S.ey=0;S.vy=0;},
+ tick:(dt)=>{const e=EGGS[S.egg];
+   if(S.fbOn){const tg=(e.min+e.max)/2;S.force+=(tg-S.force)*Math.min(1,dt*3.2);
+     const el=$('f8');if(el){el.value=Math.round(S.force);$('f8v').textContent=Math.round(S.force)+'%';}}
+   if(S.st==='ok'){
+     if(S.force<e.min){S.tm+=dt;if(S.tm>.7){S.st='drop';S.vy=0;fb('滑落了：力度 '+Math.round(S.force)+'% 太小，这颗蛋至少要 '+e.min+'%。','bad');}}
+     else if(S.force>e.max){S.tm+=dt;if(S.tm>.5){S.st='crack';fb('夹碎了：力度 '+Math.round(S.force)+'% 太大，这颗蛋最多能受 '+e.max+'%。','bad');}}
+     else S.tm=0;
+   }
+   if(S.st==='drop'){S.vy+=900*dt;S.ey=Math.min(150,S.ey+S.vy*dt);}
+ },
+ draw:()=>{bg();
+   const e=EGGS[S.egg],f=S.force,cx=196;
+   T(S.fbOn?'闭环：测到多大力 → 和目标比 → 立刻调整':'开环：力度是你设死的，机器人不知道够不够',W/2,26,16,S.fbOn?C.green:C.gold,'center','700');
+   /* 夹爪 */
+   const gap=40-(f-50)*.09;
+   rr(cx-84,70,168,26,8,'#1b2c4a',C.blue,2);
+   rr(cx-gap-12,96,12,130,4,'#8fa3c8');rr(cx+gap,96,12,130,4,'#8fa3c8');
+   arrow(cx-gap-58,160,cx-gap-17,160,C.orange,5,12);arrow(cx+gap+58,160,cx+gap+17,160,C.orange,5,12);
+   T(Math.round(f)+'%',cx,56,16,C.orange,'center','700');
+   /* 蛋 */
+   ctx.save();ctx.translate(cx,226+S.ey);ctx.scale(1-(f-50)*.002,1);
+   ctx.fillStyle='#f3e2c6';ctx.beginPath();ctx.ellipse(0,0,34,44,0,0,7);ctx.fill();
+   ctx.strokeStyle='#c9b48f';ctx.lineWidth=2;ctx.stroke();
+   if(S.st==='crack'){ctx.strokeStyle=C.red;ctx.lineWidth=3;ctx.beginPath();
+     ctx.moveTo(-14,-30);ctx.lineTo(-2,-12);ctx.lineTo(-12,0);ctx.lineTo(4,16);ctx.lineTo(-4,34);ctx.stroke();}
+   ctx.restore();
+   rr(cx-70,392,140,46,8,'#122036',C.line,2);T('接料筐',cx,420,13,C.muted,'center');
+   /* 力度表 */
+   const gx=420,gy=70,gh=340,fy=v=>gy+gh-v*3.4;
+   rr(gx,gy,34,gh,8,'#0a1425',C.line,1);
+   rr(gx+2,fy(e.max),30,fy(e.min)-fy(e.max),4,'rgba(126,231,135,.30)',C.green,1.5);
+   T('安全区',gx+17,(fy(e.max)+fy(e.min))/2+5,12,C.green,'center','700');
+   const ny=fy(f);rr(gx-8,ny-2,50,4,2,C.orange);
+   T('100',gx+44,gy+10,12,C.muted);T('0',gx+44,gy+gh,12,C.muted);
+   /* 读数 */
+   plate(500,74,236,150);
+   T('力传感器',516,98,13,C.muted);T((f/10).toFixed(1)+' N',716,100,20,C.cyan,'right','700');
+   T('这颗蛋：'+e.n,516,132,15,C.text,'left','700');
+   T('能承受 '+e.min+'% ~ '+e.max+'%',516,158,14,C.muted);
+   const stTxt=S.st==='ok'?'拿稳了':S.st==='drop'?'滑落了':S.st==='crack'?'碎了':'';
+   T('状态',516,198,13,C.muted);T(stTxt,716,200,18,S.st==='ok'?C.green:C.red,'right','700');
+   /* 闭环示意 */
+   const ns=[[516,'测量'],[600,'比较'],[684,'调整']];
+   ns.forEach(([x,n],i)=>{const on=S.fbOn;
+     rr(x-30,270,60,34,8,on?'rgba(55,226,213,.14)':'#122036',on?C.cyan:C.line,1.5);
+     T(n,x,293,15,on?C.cyan:C.muted,'center','700');
+     if(i<2)arrow(x+32,287,x+52,287,on?C.cyan:C.line,2,7);});
+   T(S.fbOn?'每一刻都在重复这三个动作':'没有反馈：只按你设的力度夹',618,336,13,S.fbOn?C.cyan:C.muted,'center');
+   T('拖动滑块试试：太小会滑落，太大会夹碎',cx+20,462,13,C.muted,'center');
+ }
+},
+/* 8 */{
+ k:'第 9 站 · 视觉', t:'机器视觉：画面就是数字',
+ brief:'摄像头拍到的画面，是<em>一格一格的数字</em>。调阈值，把工件“抠”出来。',
+ ctrls:()=>sl('t9','阈值',0,255,5,S.thr,v=>v+'')
+   +`<div class="row"><button class="primary" data-act="lock9">锁定位置</button><button data-act="img9">换一张照片</button></div>`,
+ reset:()=>{S.thr=60;S.img=0;S.lock=false;S.num=true;},
+ slide:(id,v)=>{S.thr=v;$('t9v').textContent=v+'';S.lock=false;},
+ draw:()=>{bg();
+   const im=IMGS[S.img],gx=34,gy=56;
+   T('摄像头拍到的画面 = 12 × 9 个数字（0~255，越大越亮）',gx,34,14,C.muted,'left');
+   let n=0,sx=0,sy=0;
+   for(let j=0;j<GH;j++)for(let i=0;i<GW;i++){const v=im.v[j][i],on=v>=S.thr;
+     ctx.fillStyle='rgb('+v+','+v+','+v+')';ctx.fillRect(gx+i*CS,gy+j*CS,CS,CS);
+     if(on){n++;sx+=i+.5;sy+=j+.5;}
+     if(S.num)T(v+'',gx+i*CS+CS/2,gy+j*CS+CS/2+4,11,on?'#06122b':'#c9d6ee','center','700');}
+   ctx.strokeStyle='rgba(255,255,255,.10)';ctx.lineWidth=1;
+   for(let i=0;i<=GW;i++){ctx.beginPath();ctx.moveTo(gx+i*CS,gy);ctx.lineTo(gx+i*CS,gy+GH*CS);ctx.stroke();}
+   for(let j=0;j<=GH;j++){ctx.beginPath();ctx.moveTo(gx,gy+j*CS);ctx.lineTo(gx+GW*CS,gy+j*CS);ctx.stroke();}
+   const cx=n?sx/n:0,cy=n?sy/n:0,err=n?Math.hypot(cx-im.cx,cy-im.cy):9;
+   const cross=(x,y,r)=>{ctx.strokeStyle=C.green;ctx.lineWidth=2;ctx.beginPath();
+     ctx.moveTo(x-r,y);ctx.lineTo(x+r,y);ctx.moveTo(x,y-r);ctx.lineTo(x,y+r);ctx.stroke();dot(x,y,3,C.green);};
+   if(S.lock&&n)cross(gx+cx*CS,gy+cy*CS,16);
+   /* 二值化结果 */
+   const bx=566,by=76,bs=14;
+   rr(bx-14,by-38,196,222,10,'rgba(6,12,24,.62)','rgba(120,160,220,.22)',1);
+   T('二值化：≥ '+S.thr+' 记 1',bx+84,by-16,13,C.text,'center','700');
+   for(let j=0;j<GH;j++)for(let i=0;i<GW;i++){
+     ctx.fillStyle=im.v[j][i]>=S.thr?'#e9f1ff':'#0a1220';ctx.fillRect(bx+i*bs,by+j*bs,bs,bs);}
+   if(S.lock&&n)cross(bx+cx*bs,by+cy*bs,7);
+   T('白格子的中心',bx+84,by+GH*bs+20,12,C.muted,'center');
+   T(n?('第 '+cx.toFixed(1)+' 列，第 '+cy.toFixed(1)+' 行'):'没找到工件',bx+84,by+GH*bs+44,15,n?C.green:C.red,'center','700');
+   /* 判定 */
+   plate(540,272,208,150);
+   T('工件实际中心',556,298,13,C.muted);T('第 '+im.cx+' 列，第 '+im.cy+' 行',556,322,16,C.text,'left','700');
+   T('定位误差',556,352,13,C.muted);T(n?err.toFixed(1)+' 格':'—',734,352,15,n&&err<.6?C.green:C.red,'right','700');
+   if(S.lock){const good=n&&err<.6;
+     T(good?'✔ 定位准确':(n?'✘ 定位偏了':'✘ 没找到'),556,386,18,good?C.green:C.red,'left','700');
+     T(good?'机械臂按这个坐标去抓':'调阈值再试',556,410,13,C.muted);}
+   else T('调好阈值，再锁定',556,392,14,C.gold,'left','700');
+   T('阈值太低：桌面也被算进去；太高：工件被切碎',gx,446,13,C.muted,'left');
+ }
+},
+/* 9 */{
+ k:'第 10 站 · 流水线', t:'流水线：越多越快吗？',
+ brief:'一台机器人 5 秒装一件。<em>要几个机器人</em>，才跟得上传送带？',
+ ctrls:()=>sl('n10','机器人数量',1,4,1,S.n,v=>v+' 台')
+   +sl('g10','传送带间隔',2,6,.5,S.T,v=>v+' 秒')
+   +`<div class="row"><button class="primary" data-act="run10">${S.run?'暂停':'开工'}</button><button data-act="reset10">重置</button></div>`,
+ reset:()=>{S.n=1;S.T=2.5;S.run=false;S.sim={t:0,next:0,parts:[],outs:[],robT:[0,0,0,0],busy:[0,0,0,0],good:0,miss:0};},
+ slide:(id,v)=>{if(id==='n10'){S.n=v;$('n10v').textContent=v+' 台';}else{S.T=v;$('g10v').textContent=v+' 秒';}},
+ tick:(dt)=>{const m=S.sim;if(!S.run)return;
+   const sdt=dt*4;m.t+=sdt;
+   if(m.t>=m.next*S.T){m.parts.push({x:-24,st:'go'});m.next++;}
+   for(let k=0;k<S.n;k++){if(m.robT[k]>0){m.robT[k]-=sdt;m.busy[k]+=sdt;
+     if(m.robT[k]<=0){m.robT[k]=0;m.good++;m.outs.push({x:ROBX[k]});}}}
+   m.parts.forEach(p=>{const px=p.x;p.x+=100*sdt;
+     for(let k=0;k<S.n;k++){const rx=ROBX[k];
+       if(px<rx&&p.x>=rx){if(m.robT[k]<=1e-6){m.robT[k]=WORK;p.st='take';break;}else p.st='pass';}}});
+   m.parts=m.parts.filter(p=>{if(p.st==='take')return false;
+     if(p.x>W+30){m.miss++;return false;}return true;});
+   m.outs=m.outs.filter(o=>{o.x+=150*sdt;return o.x<W+30;});
+ },
+ draw:()=>{bg();
+   const m=S.sim;
+   T('一台机器人 5 秒装一件 · 传送带每 '+S.T+' 秒送来一件（4 倍速演示）',W/2,26,14,C.muted,'center');
+   const cap=S.n*60/WORK,belt=60/S.T;
+   if(S.run&&m.t>12){
+     if(cap>belt+.5)T('机器人多了：多出来的在空等，瓶颈在传送带',W/2,62,17,C.gold,'center','700');
+     else if(cap<belt-.5)T('机器人不够：零件被漏掉了',W/2,62,17,C.red,'center','700');
+     else T('刚好匹配：一个都不漏',W/2,62,17,C.green,'center','700');
+   }
+   rr(0,236,W,52,0,'#152238',C.line,1);
+   ctx.strokeStyle='rgba(255,255,255,.06)';ctx.lineWidth=2;
+   const off=S.run?(m.t*100)%40:0;
+   for(let x=-40+off;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,240);ctx.lineTo(x-12,284);ctx.stroke();}
+   for(let k=0;k<4;k++){const x=ROBX[k],on=k<S.n;
+     ctx.strokeStyle=on?C.orange:'#2a3550';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(x,182);ctx.lineTo(x,236);ctx.stroke();
+     dot(x,150,32,on?'#1b2c4a':'#0f1829',on?C.cyan:C.line,on?2.5:1.5);
+     if(on){const pr=m.robT[k]>0?1-m.robT[k]/WORK:0;
+       if(pr>0){ctx.strokeStyle=C.orange;ctx.lineWidth=5;ctx.beginPath();ctx.arc(x,150,32,-Math.PI/2,-Math.PI/2+pr*Math.PI*2);ctx.stroke();}
+       T('机器人 '+(k+1),x,106,12,C.text,'center','700');
+       T(Math.round(m.busy[k]/Math.max(1,m.t)*100)+'%',x,155,14,m.robT[k]>0?C.orange:C.text,'center','700');}
+     else T('空位',x,155,12,'#4a5a78','center');}
+   m.parts.forEach(p=>rr(p.x-14,250,28,28,4,p.st==='pass'?C.muted:C.blue));
+   m.outs.forEach(o=>rr(o.x-14,326,28,28,4,C.green));
+   T('成品',W-30,346,12,C.muted,'right');
+   plate(20,366,330,88);
+   T('合格 '+m.good+' 件',36,396,18,C.green,'left','700');
+   T('漏装 '+m.miss+' 件',36,428,18,m.miss?C.red:C.muted,'left','700');
+   T('仿真时间 '+m.t.toFixed(0)+' 秒',210,394,13,C.muted);
+   T('每分钟 ≈ '+(m.t>6?m.good/m.t*60:0).toFixed(0)+' 件',210,428,16,C.gold,'left','700');
+   T('机器人每分钟最多 '+cap.toFixed(0)+' 件　传送带每分钟送 '+belt.toFixed(0)+' 件',W/2,462,13,C.muted,'center');
+ }
+},
+/* 10 */{
+ k:'第 11 站 · 安全', t:'出错了怎么办？',
+ brief:'工人走进工作区。<em>机器人会停吗？</em>试试光栅和急停。',
+ ctrls:()=>`<div class="row"><button class="primary" data-act="person11">${S.inside?'工人退出':'工人进入'}</button></div>
+   <div class="row"><button data-act="curtain11" id="cur11">安全光栅：${S.curtain?'开':'关'}</button></div>
+   <div class="row"><button data-act="estop11" id="es11">${S.estop?'已按下急停':'按下急停'}</button><button data-act="reset11">复位</button></div>`,
+ reset:()=>{S.pose=Object.assign({},HOME);S.curtain=true;S.inside=false;S.px=1.95;S.estop=false;S.stopped=false;S.hit=false;S.ph=0;},
+ d3:true, cam:{az:.30,el:.34,dist:4.7,tx:.75,ty:.55,tz:.55},
+ tick:(dt)=>{
+   S.px+=clamp((S.inside?.70:1.95)-S.px,-dt*.6,dt*.6);
+   const stop=S.estop||S.stopped||S.hit;
+   if(!stop)S.ph+=dt*.55;
+   const k=(1-Math.cos(S.ph*Math.PI))/2;
+   if(!stop){const p=ik({x:lerp(-.30,.52,k),y:.42,z:lerp(.98,.88,k)});
+     S.pose.a1=p.a1;S.pose.a2=p.a2;S.pose.a3=p.a3;}
+   const cross=S.px<1.42;
+   if(cross&&S.curtain&&!S.stopped&&!S.hit&&!S.estop){S.stopped=true;fb('光栅被挡住：机器人立刻停机，人还没碰到它。','good');}
+   if(!S.stopped&&!S.estop){const tip=fk(S.pose);
+     if(S.px<1.2&&Math.hypot(tip.x-S.px,tip.z-.92)<.24){S.hit=true;fb('撞上了！没有光栅，机器人不会自己停——所以要装光栅、留急停。','bad');}}
+ },
+ tick3:()=>{scene3();setSafety(true);setPose(S.pose);setPerson(S.px);
+   setCurtain(!S.curtain?'off':(S.px<1.42?'broken':'on'));
+   setLamp(S.estop||S.hit||S.stopped?0xff6b7a:0x7ee787);},
+ draw:()=>{if(noWebGL())return;hud();
+   const tip=fk(S.pose),st=S.estop?'急停':S.hit?'碰撞停机':S.stopped?'光栅停机':'运行中';
+   plate(18,18,200,96);T('机器人',30,42,13,C.muted);
+   T(st,30,70,20,st==='运行中'?C.green:C.red,'left','700');
+   T('安全光栅 '+(S.curtain?'开':'关'),30,96,13,S.curtain?C.green:C.red);
+   T('离工人 '+Math.hypot(tip.x-S.px,tip.z-.92).toFixed(2)+' m',W-30,42,16,C.gold,'right','700');
+   if(R3.person.visible){const q=proj3(R3.personTop);if(q.ok){dot(q.x,q.y,13,'rgba(6,12,24,.8)',C.gold,2);T('工',q.x,q.y+5,13,C.gold,'center','700');}}
+   T('三道防线：急停按钮（人）· 安全光栅（自动）· 限位与碰撞检测（机器自己）',W/2,H-20,13,C.muted,'center');
+ }
+},
+/* 11 */{
+ k:'第 12 站 · 收尾', t:'现在，你能回答第一页的问题了吗？',
+ brief:'回到第一页：<em>感知 → 决策 → 执行</em>，再把结果反馈回来。这个圈，就是自动化。',
+ draw:(dt,t)=>{bg();
+   const ns=[[150,150,'传感器','感知环境',C.gold],[610,150,'控制器','按程序决策',C.blue],
+     [610,330,'电机与夹爪','动手执行',C.cyan],[150,330,'工件与环境','结果变了',C.orange]];
+   ns.forEach(n=>{rr(n[0]-100,n[1]-42,200,84,12,'#142239',n[4],2);
+     T(n[2],n[0],n[1]-6,18,n[4],'center','700');T(n[3],n[0],n[1]+20,12,C.muted,'center');});
+   arrow(262,150,498,150,C.gold,2);arrow(610,204,610,276,C.blue,2);
+   arrow(498,330,262,330,C.cyan,2);arrow(150,276,150,204,C.orange,2);
+   T('测量值',380,136,12,C.gold,'center');T('控制指令',650,244,12,C.blue,'center');
+   T('动作',380,316,12,C.cyan,'center');T('反馈',110,244,12,C.orange,'center');
+   /* 沿回路流动的光点 */
+   const path=[[262,150],[498,150],[610,150],[610,204],[610,276],[610,330],[498,330],[262,330],[150,330],[150,276],[150,204],[150,150]];
+   for(let k=0;k<3;k++){const u=((t*.12+k/3)%1)*(path.length-1),i=Math.floor(u),f=u-i;
+     const a=path[i],b=path[i+1];dot(lerp(a[0],b[0],f),lerp(a[1],b[1],f),5,'#e9f1ff');}
+   T('机器人 = 感知 + 决策 + 执行　　自动化 = 让这个圈自己转起来',W/2,430,17,C.text,'center','700');
+ }
+}
+];
+
+/* ========================= 页面调度 ========================= */
+const TOTAL=steps.length+2;           /* 封面 + 12 站 + 结束页 */
+const navs=['封面 · 机器人与自动化',...steps.map(s=>s.t),'结束 · 自动化'];
+const stage=$('stage'),overlay=$('overlay'),toc=$('toc'),blackout=$('blackout');
+function fit(){stage.style.setProperty('--scale',Math.min(innerWidth/1280,innerHeight/720));}
+addEventListener('resize',fit);fit();
+
+navs.forEach((n,i)=>{
+  const d=document.createElement('div');d.className='toc-item';
+  d.innerHTML='<div class="n">'+String(i+1).padStart(2,'0')+'</div><div class="t">'+n+'</div>';
+  d.addEventListener('click',e=>{e.stopPropagation();go(i,{all:true});closeOverlay();});
+  toc.appendChild(d);
+});
+
+function lessonReveals(){
+  const a=[$('lesson').querySelector('.head'),$('brief'),$('lesson').querySelector('.screen')];
+  if($('controls').innerHTML.trim())a.push($('controls'));
+  return a;
+}
+function setReveal(n){
+  stepIdx=Math.max(0,Math.min(pageReveals.length,n));
+  pageReveals.forEach((el,i)=>el.classList.toggle('on',i<stepIdx));
+  let within=0;
+  if(pageReveals.length>1)within=(stepIdx-1)/(pageReveals.length-1);
+  $('bar').style.width=Math.max(0,Math.min(1,(cur+within)/(TOTAL-1)))*100+'%';
+}
+function go(i,opts){
+  const all=!!(opts&&opts.all);
+  cur=Math.max(0,Math.min(TOTAL-1,i));
+  const cover=document.querySelector('.cover'),lesson=$('lesson'),end=document.querySelector('.end');
+  const onCover=cur===0,onEnd=cur===TOTAL-1,onLesson=!onCover&&!onEnd;
+  cover.classList.toggle('active',onCover);
+  lesson.classList.remove('active');
+  end.classList.remove('active');
+  if(onLesson){
+    const s=steps[cur-1];
+    CAM=Object.assign({},s.cam||CAM0);      /* 每页回到默认视角 */
+    lesson.querySelector('.screen').classList.toggle('three',!!s.d3);
+    $('title').textContent=s.t;
+    $('brief').innerHTML=s.brief;
+    S={};fb('');if(s.reset)s.reset();
+    $('controls').innerHTML=s.ctrls?s.ctrls():'';
+    cv.style.cursor=(s.click||s.drag)?'pointer':(s.d3?'grab':'default');
+    pageReveals=lessonReveals();
+    lesson.classList.add('no-transition');
+    pageReveals.forEach(el=>el.classList.remove('on'));
+    void lesson.offsetWidth;              /* 无动画回到初始态，再整页淡入 */
+    lesson.classList.remove('no-transition');
+    lesson.classList.add('active');
+    setReveal(all?pageReveals.length:1);
+  }else if(onEnd){
+    pageReveals=[end.querySelector('.big'),end.querySelector('.cn')];
+    end.classList.add('no-transition');
+    pageReveals.forEach(el=>el.classList.remove('on'));
+    void end.offsetWidth;
+    end.classList.remove('no-transition');
+    end.classList.add('active');
+    setReveal(all?pageReveals.length:1);
+  }else{
+    pageReveals=[];setReveal(0);
+  }
+  $('pager').innerHTML='<b>'+String(cur+1).padStart(2,'0')+'</b> / '+TOTAL;
+  $('btnPrev').disabled=cur===0;
+  $('btnNext').disabled=cur===TOTAL-1;
+  Array.from(toc.children).forEach((c,j)=>c.classList.toggle('cur',j===cur));
+}
+const blocked=()=>blackout.classList.contains('show')||overlay.classList.contains('show');
+const next=()=>{
+  if(blocked())return;
+  if(stepIdx<pageReveals.length)setReveal(stepIdx+1);
+  else if(cur<TOTAL-1)go(cur+1);
+};
+const prev=()=>{if(!blocked()&&cur>0)go(cur-1,{all:true});};
+function closeOverlay(){overlay.classList.remove('show');}
+function toggleOverlay(){overlay.classList.toggle('show');}
+function toggleBlack(){blackout.classList.toggle('show');}
+function toggleFull(){
+  if(!document.fullscreenElement)document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();
+  else document.exitFullscreen&&document.exitFullscreen();
+}
+$('btnMenu').addEventListener('click',e=>{e.stopPropagation();toggleOverlay();});
+$('btnFull').addEventListener('click',e=>{e.stopPropagation();toggleFull();});
+$('btnPrev').addEventListener('click',e=>{e.stopPropagation();prev();});
+$('btnNext').addEventListener('click',e=>{e.stopPropagation();next();});
+overlay.addEventListener('click',e=>{if(e.target===overlay)closeOverlay();});
+blackout.addEventListener('click',toggleBlack);
+
+/* 点击空白推进（按钮 / 滑块 / 演示台除外） */
+stage.addEventListener('click',e=>{
+  if(e.target.closest('button,input,label,a,.controls,.ctrls,.pnav,.overlay,.toc-item,.blackout'))return;
+  if(overlay.classList.contains('show')){closeOverlay();return;}
+  if(e.target.closest('.screen')){const s=steps[cur-1];if(s&&(s.click||s.drag||s.d3))return;}
+  next();
+});
+/* 滚轮：鼠标一格 = 立刻翻一页；触摸板一次滑动只翻一页 */
+let wAcc=0,wTimer=0;
+const NOTCH=40;
+function flushWheel(){
+  const a=wAcc;wAcc=0;
+  if(Math.abs(a)>=24)(a>0?next():prev());
+}
+stage.addEventListener('wheel',e=>{
+  if(e.target.closest('.controls,.overlay'))return;
+  if(e.target.closest('.screen')){const s=steps[cur-1];if(s&&(s.click||s.drag))return;}
+  const d=e.deltaY*(e.deltaMode===1?16:(e.deltaMode===2?400:1));
+  if(!d)return;
+  if(Math.abs(d)>=NOTCH){
+    wAcc=0;clearTimeout(wTimer);
+    d>0?next():prev();
+    return;
+  }
+  wAcc+=d;
+  clearTimeout(wTimer);
+  wTimer=setTimeout(flushWheel,90);
+},{passive:true});
+let tx=0,ty=0;
+stage.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});
+stage.addEventListener('touchend',e=>{
+  if(e.target.closest('button,input,label,.controls,.overlay'))return;
+  if(e.target.closest('.screen')){const s=steps[cur-1];if(s&&(s.click||s.drag||s.d3))return;}
+  const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<45)return;
+  (Math.abs(dx)>Math.abs(dy)?dx<0:dy<0)?next():prev();
+},{passive:true});
+/* 键盘 */
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'&&e.key!=='Escape')return;
+  if((e.key===' '||e.key==='Enter')&&e.target.tagName==='BUTTON')return;
+  switch(e.key){
+    case 'ArrowRight': case 'ArrowDown': case 'PageDown': case ' ': case 'Enter':
+      e.preventDefault();next();break;
+    case 'ArrowLeft': case 'ArrowUp': case 'PageUp':
+      e.preventDefault();prev();break;
+    case 'Home': e.preventDefault();go(0);break;
+    case 'End': e.preventDefault();go(TOTAL-1,{all:true});break;
+    case 'f': case 'F': toggleFull();break;
+    case 'o': case 'O': toggleOverlay();break;
+    case 'b': case 'B': toggleBlack();break;
+    case 'Escape': closeOverlay();blackout.classList.remove('show');break;
+  }
+});
+
+/* ========================= 互动分发 ========================= */
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');if(!el)return;
+  const a=el.dataset.act,v=el.dataset;
+  switch(a){
+   case 'submit1': {
+     const n=Object.keys(S.pick).filter(k=>S.pick[k]).length;
+     if(!n){fb('先点卡片，标出你的判断。','bad');break;}
+     let ok=0;CARDS.forEach((c,i)=>{const m=S.pick[i]||0;if(c.ok?m===1:m===2)ok++;});
+     S.done1=true;
+     fb(ok===6?'全对！点卡片看看原因。':'答对 '+ok+'/6。点卡片看看原因。',ok>=4?'good':'bad');
+     break;}
+   case 'reset1': S.pick={};S.done1=false;fb('');break;
+   case 'part': {
+     S.part=+v.i;
+     document.querySelectorAll('.part').forEach((b,j)=>b.classList.toggle('sel',j===S.part));
+     fb(PARTS[S.part].s);
+     break;}
+   case 'grip': S.gripT=S.gripT?0:1;{const g=$('gt');if(g)g.textContent=S.gripT?'闭合':'张开';}break;
+   case 'home3': S.pose=Object.assign({},HOME);S.gripT=0;
+     ['j1','j2','j3'].forEach(id=>{const e2=$(id);if(!e2)return;e2.value=Math.round(S.pose[JMAP[id]]*DEG);$(id+'v').textContent=e2.value+'°';});
+     {const g=$('gt');if(g)g.textContent='张开';}fb('回到初始姿势。');break;
+   case 'ans3': {
+     const n=+v.n;
+     if(n===4)fb('对！3 个关节 + 1 个夹爪 = 4 个自由度。真实的工业机器人通常有 6 个关节。','good');
+     else if(n===3)fb('3 个关节，再算上能开合的夹爪。','bad');
+     else if(n===2)fb('再数数：底座、大臂、小臂。','bad');
+     else fb('6 个关节的是真实的工业机器人；这台模型只有 3 个关节 + 夹爪。','bad');
+     break;}
+   case 'reset4': {
+     const keep=S.win;S.pose=Object.assign({},HOME);S.gripT=0;S.block=newBlock();S.t4=0;S.win=false;
+     ['j1','j2','j3'].forEach(id=>{const e2=$(id);if(!e2)return;e2.value=Math.round(S.pose[JMAP[id]]*DEG);$(id+'v').textContent=e2.value+'°';});
+     {const g=$('gt');if(g)g.textContent='张开';}
+     fb(keep?'再来一次，看能不能更快。':'工件回到 A，重新来。');break;}
+   case 'flip5': {
+     const was=S.elbowUp;S.elbowUp=false;const p=ik(S.tgt);S.elbowUp=was;
+     if(was&&Y0+L1*Math.cos(p.a2)<.12){fb('肘部向下会撞到地面。机器人得挑不碰撞的那种姿势。','bad');break;}
+     S.elbowUp=!was;$('pose5').textContent=S.elbowUp?'肘向上':'肘向下';
+     fb(S.elbowUp?'肘向上：手腕从上方绕过去。':'肘向下：换了另一种姿势，终点位置不变。');break;}
+   case 'mv': {
+     if(S.run.active)break;
+     const i=+v.i,j=i+(+v.d);if(j<0||j>=S.list.length)break;
+     const t=S.list[i];S.list[i]=S.list[j];S.list[j]=t;
+     $('prog').innerHTML=progHTML();fb('');break;}
+   case 'run6': startRun(false);fb('');break;
+   case 'loop6': if(!S.ok6){fb('先让程序跑对一次，再让它循环。','bad');break;}
+     S.left=5;startRun(true);fb('循环：同样的动作再做 5 次。');break;
+   case 'reset6': {
+     S.pose=Object.assign({},HOME);S.block=newBlock();S.out=null;
+     S.run={active:false,i:0,t:0,loop:false,from:null,to:null};S.left=0;S.endMsg=false;
+     $('prog').innerHTML=progHTML();fb('已复位，顺序保留。');break;}
+   case 'rule': {
+     if(S.belt.on){fb('传送带在跑，先点“重来”。','bad');break;}
+     S.rule[v.k]=v.d;
+     document.querySelectorAll('.rule').forEach(r=>r.querySelectorAll('button').forEach(b=>b.classList.toggle('sel',b.dataset.d===S.rule[b.dataset.k])));
+     fb('');break;}
+   case 'belt': {
+     const b=S.belt;if(b.on||b.next>=SEQ.length)break;
+     if(S.rule.r==='M'&&S.rule.b==='M'&&S.rule.g==='M'){fb('三条规则都还是“直行”。先给红色、蓝色定规则。','bad');break;}
+     b.on=true;fb('传送带启动。');break;}
+   case 'beltreset': S.belt={on:false,items:[],next:0,t:0,ok:0,bad:0};fb('');break;
+   case 'fb8': {
+     S.fbOn=!S.fbOn;S.st='ok';S.tm=0;S.ey=0;S.vy=0;
+     $('fb8b').textContent=S.fbOn?'关闭力反馈':'打开力反馈';
+     fb(S.fbOn?'力反馈已打开：力度会自己调。换一颗蛋试试。':'力反馈已关闭：力度回到你设的值。',S.fbOn?'good':'');
+     break;}
+   case 'egg8': S.egg=(S.egg+1)%EGGS.length;S.st='ok';S.tm=0;S.ey=0;S.vy=0;
+     fb('换成了'+EGGS[S.egg].n+'：能承受 '+EGGS[S.egg].min+'% ~ '+EGGS[S.egg].max+'%。');break;
+   case 'reset8': S.force=50;S.st='ok';S.tm=0;S.ey=0;S.vy=0;
+     {const el=$('f8');if(el){el.value=50;$('f8v').textContent='50%';}fb('复原。');}break;
+   case 'lock9': {
+     const im=IMGS[S.img];let n=0,sx=0,sy=0;
+     for(let j=0;j<GH;j++)for(let i=0;i<GW;i++){if(im.v[j][i]>=S.thr){n++;sx+=i+.5;sy+=j+.5;}}
+     S.lock=true;
+     if(!n){fb('一个白格子都没有：阈值太高了。','bad');break;}
+     const err=Math.hypot(sx/n-im.cx,sy/n-im.cy);
+     fb(err<.6?'定位准确（误差 '+err.toFixed(1)+' 格）。机械臂按这个坐标去抓。':'定位偏了（误差 '+err.toFixed(1)+' 格）。调调阈值再锁定。',err<.6?'good':'bad');
+     break;}
+   case 'img9': S.img=(S.img+1)%IMGS.length;S.lock=false;
+     fb('换了一张照片：这张的光线不一样，阈值要重新调。');break;
+   case 'run10': S.run=!S.run;{const b=e.target.closest('button');if(b)b.textContent=S.run?'暂停':'开工';}
+     if(S.run)fb('开工。盯住“漏装”的数字。');break;
+   case 'reset10': S.run=false;S.sim={t:0,next:0,parts:[],outs:[],robT:[0,0,0,0],busy:[0,0,0,0],good:0,miss:0};fb('');break;
+   case 'person11': S.inside=!S.inside;
+     $('person11')&&(document.querySelector('[data-act="person11"]').textContent=S.inside?'工人退出':'工人进入');
+     fb(S.inside?'工人正走进工作区……':'工人退出工作区。');break;
+   case 'curtain11': S.curtain=!S.curtain;
+     $('cur11').textContent='安全光栅：'+(S.curtain?'开':'关');
+     fb(S.curtain?'光栅已开启：有人挡住光束，机器人就停。':'光栅已关闭：人走进去，机器人不会自己停。',S.curtain?'good':'bad');break;
+   case 'estop11': if(S.estop)break;
+     S.estop=true;$('es11').textContent='已按下急停';
+     fb('急停按下：动力被切断，只能手动复位。','good');break;
+   case 'reset11': {
+     S.pose=Object.assign({},HOME);S.inside=false;S.px=1.95;S.estop=false;S.stopped=false;S.hit=false;S.ph=0;
+     $('es11').textContent='按下急停';
+     document.querySelector('[data-act="person11"]').textContent='工人进入';
+     fb('已复位，机器人恢复运行。');break;}
+  }
+});
+/* 滑块 */
+document.addEventListener('input',e=>{
+  const el=e.target;if(el.type!=='range')return;
+  const s=steps[cur-1];if(s&&s.slide)s.slide(el.id,+el.value);
+});
+/* 演示台：点击 / 拖动（拖动三维画面可旋转视角；第 5 站拖动目标点） */
+let pd=null;
+cv.addEventListener('pointerdown',e=>{
+  const r=cv.getBoundingClientRect();
+  pd={x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H,cx:e.clientX,cy:e.clientY,moved:false};
+  if(cv.setPointerCapture)cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove',e=>{
+  if(!pd)return;const s=steps[cur-1];if(!s)return;
+  const r=cv.getBoundingClientRect();
+  const x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;
+  if(!pd.moved&&Math.hypot(e.clientX-pd.cx,e.clientY-pd.cy)>5)pd.moved=true;
+  if(!pd.moved)return;
+  if(s.drag)s.drag(x,y);
+  else if(s.d3&&R3&&R3.ok){CAM.az-=(e.clientX-pd.cx)*.006;CAM.el=clamp(CAM.el+(e.clientY-pd.cy)*.004,.12,1.25);}
+  pd.cx=e.clientX;pd.cy=e.clientY;
+});
+cv.addEventListener('pointerup',()=>{
+  if(pd&&!pd.moved){const s=steps[cur-1];if(s&&s.click)s.click(pd.x,pd.y);}
+  pd=null;
+});
+cv.addEventListener('pointercancel',()=>{pd=null;});
+
+/* ========================= 动画主循环 ========================= */
+let last=performance.now(),tt=0;
+function loop(now){
+  const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;tt+=dt;
+  if(cur>0&&cur<TOTAL-1){
+    const s=steps[cur-1];
+    const screenOn=$('lesson').querySelector('.screen').classList.contains('on');
+    if(screenOn&&s.tick)s.tick(dt,tt);
+    if(s.d3){
+      ensure3D();
+      if(R3.ok){
+        if(screenOn&&s.tick3)s.tick3(dt,tt);
+        render3D();
+      }
+    }
+    if(s.draw)s.draw(dt,tt);
+  }
+  requestAnimationFrame(loop);
+}
+go(0);requestAnimationFrame(loop);
+/* 支持 #3 直接定位某一页（与目录编号一致），方便课前打开 */
+function applyHash(){
+  const h=(location.hash||'').match(/#(\d+)/);
+  if(h){const n=parseInt(h[1],10)-1;if(n>=0&&n<TOTAL)go(n,{all:true});}
+}
+applyHash();
+addEventListener('hashchange',applyHash);
+</script>
+</body>
+</html>
