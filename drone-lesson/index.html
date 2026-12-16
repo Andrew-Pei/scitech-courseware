@@ -388,15 +388,26 @@ function ensure3D(){
       s.rotation.z=x>0?.35:-.35;
     });
   });
-  /* 四个电机与桨叶 */
+  /* 四个电机与桨叶：桨叶用带弯度的翼型截面（上凸下平、有迎角）拉伸成型，不再是平板条 */
   const props=[],motors=[];
+  const bs=new THREE.Shape();
+  bs.moveTo(-.105,0);
+  bs.bezierCurveTo(-.075,.028,.035,.040,.108,.010);
+  bs.bezierCurveTo(.045,-.006,-.035,-.008,-.105,0);
+  const bladeGeo=new THREE.ExtrudeGeometry(bs,{depth:.56,bevelEnabled:false,steps:1,curveSegments:10});
+  bladeGeo.rotateY(Math.PI/2);           /* 拉伸方向 +z → +x（沿半径），弦长沿 z */
+  bladeGeo.translate(.025,0,0);
+  bladeGeo.rotateX(.22);                 /* 迎角 12.6° */
+  bladeGeo.computeVertexNormals();
   MP.forEach(p=>{
     part(new THREE.CylinderGeometry(.075,.095,.13,18),darkMat,p[0],.115,p[1]);
     part(new THREE.CylinderGeometry(.05,.05,.03,14),goldMat,p[0],.19,p[1]);
     const pg=new THREE.Group();pg.position.set(p[0],.21,p[1]);drone.add(pg);
     [1,-1].forEach(sgn=>{
-      const bl=part(new THREE.BoxGeometry(.56,.014,.09),bladeMat,sgn*.29,0,0,pg);
-      bl.rotation.x=.18;                                 /* 桨叶迎角 */
+      const bl=new THREE.Mesh(bladeGeo,bladeMat);
+      bl.castShadow=true;bl.receiveShadow=true;
+      if(sgn<0)bl.rotation.y=Math.PI;     /* 另一片绕桨毂转 180°：同一副正反桨叶 */
+      pg.add(bl);
     });
     const disc=new THREE.Mesh(new THREE.CircleGeometry(.60,40),
       new THREE.MeshBasicMaterial({color:0x37e2d5,transparent:true,opacity:.05,
@@ -407,10 +418,10 @@ function ensure3D(){
   });
 
   /* ---- 目标高度环 ---- */
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.45,.022,8,80),
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(2.38,.026,8,96),
     new THREE.MeshBasicMaterial({color:0x7ee787,transparent:true,opacity:.9}));
   ring.rotation.x=Math.PI/2;ring.visible=false;scene.add(ring);
-  const ringDisc=new THREE.Mesh(new THREE.CircleGeometry(1.45,56),
+  const ringDisc=new THREE.Mesh(new THREE.CircleGeometry(2.38,72),
     new THREE.MeshBasicMaterial({color:0x7ee787,transparent:true,opacity:.05,
       side:THREE.DoubleSide,depthWrite:false}));
   ringDisc.rotation.x=-Math.PI/2;ringDisc.visible=false;scene.add(ringDisc);
@@ -439,6 +450,13 @@ function ensure3D(){
     vec:new THREE.Vector3()};
   drone.position.set(0,LIFT0,0);
   return R3;
+}
+/* 机身滚转(0°→180°)时最低点相对机身中心的高度，按当前模型每 3° 实测；用于落地托底不穿模 */
+const groundH=[0.346,0.364,0.381,0.397,0.412,0.425,0.438,0.449,0.497,0.584,0.671,0.761,0.848,0.933,1.016,1.097,1.174,1.249,1.321,1.389,1.454,1.515,1.573,1.627,1.676,1.722,1.763,1.8,1.833,1.861,1.884,1.896,1.903,1.905,1.901,1.893,1.88,1.862,1.839,1.81,1.778,1.74,1.697,1.65,1.599,1.543,1.483,1.418,1.349,1.277,1.201,1.121,1.038,0.951,0.862,0.77,0.675,0.582,0.49,0.396,0.3];
+function groundNeed(rad){
+  const gd=Math.min(180,Math.max(0,Math.abs(rad)*180/Math.PI));
+  const gi=Math.min(59,Math.floor(gd/3)),gf=gd/3-gi;
+  return 0.03+groundH[gi]*(1-gf)+groundH[gi+1]*gf;
 }
 function putDrone(o){
   o=o||{};
@@ -495,6 +513,64 @@ function proj3(obj){
   obj.getWorldPosition(R3.vec);R3.vec.project(R3.camera);
   return {x:(R3.vec.x*.5+.5)*W,y:(R3.vec.y*-.5+.5)*H,ok:R3.vec.z<1};
 }
+/* ========================= 第 2 站：绕翼型的势流流线 ========================= */
+/* 把桨叶截面近似为椭圆，用儒科夫斯基变换把圆柱绕流（含环量）映射回来：
+   圆柱映射为椭圆，环量强度按薄翼理论 Γ≈2πaα 估算，算出的流线会真实地绕过翼型、在后方下洗/上洗。 */
+function buildStream(p){
+  if(p<0){                                    /* 未选时：平直流线占位 */
+    const out=[];for(let y=136;y<=416;y+=28){const pts=[];for(let x=24;x<=736;x+=8)pts.push([x,y]);out.push(pts);}return out;
+  }
+  const cx=W/2, cy=250;
+  const a=150, b=p===0?5:(p===1?34:30);
+  const alpha=(p>=2?10*Math.PI/180:0);       /* 迎角：A/B 水平，C/D 倾斜 10° */
+  const theta=p===3?alpha:-alpha;            /* 翼型坐标系（数学 y 向上）相对世界的转角：C 顺时针 10°，D 镜像后逆时针 10° */
+  const beta=-theta;                         /* 世界水平来流在翼型坐标系里的方向 */
+  const lift=p===2?-1:(p===3?1:0);                 /* 复速度约定：顺时针环量为负，对应向上升力、尾流下洗 */
+  const A=(a+b)/2, B=(a-b)/2;
+  const gam=lift*1.55*2*Math.PI*a*Math.sin(alpha);  /* 环量：C 下洗，D 上洗 */
+  const ct=Math.cos(theta), st=Math.sin(theta), cb=Math.cos(beta), sb=Math.sin(beta);
+  const K4=4*A*B, g=gam/(2*Math.PI);
+  function vel(xc,yc){                        /* 画布坐标 → 画布速度方向 */
+    const xw=xc-cx, yw=-(yc-cy);
+    const xb=ct*xw+st*yw, yb=-st*xw+ct*yw;    /* 旋到翼型坐标 */
+    if((xb*xb)/(a*a)+(yb*yb)/(b*b)<1.004)return null;
+    const r2r=xb*xb-yb*yb-K4, r2i=2*xb*yb;
+    const rmag=Math.hypot(r2r,r2i);
+    const sr=Math.sqrt((rmag+r2r)/2), si=(r2i<0?-1:1)*Math.sqrt(Math.max(0,(rmag-r2r)/2));
+    const z1r=xb+sr, z1i=yb+si, z2r=xb-sr, z2i=yb-si;
+    const m1=z1r*z1r+z1i*z1i, m2=z2r*z2r+z2i*z2i;
+    let zr,zi; if(m1>=m2){zr=z1r/(2*A);zi=z1i/(2*A);}else{zr=z2r/(2*A);zi=z2i/(2*A);}
+    const d=zr*zr+zi*zi; if(!d)return null;
+    const ir=zr/d, ii=-zi/d, i2r=ir*ir-ii*ii, i2i=2*ir*ii;
+    /* dW/dζ = e^{-iβ} - e^{iβ}/ζ² - i g/ζ */
+    const t2r=cb*i2r-sb*i2i, t2i=cb*i2i+sb*i2r;
+    const dwr=A*cb-A*t2r+g*ii, dwi=-A*sb-A*t2i-g*ir;   /* 乘 A 还原到真实尺度（远场速度≈1） */
+    /* dz/dζ = A - B/ζ² */
+    const dzr=A-B*i2r, dzi=-B*i2i, den=dzr*dzr+dzi*dzi;
+    const wr=(dwr*dzr+dwi*dzi)/den, wi=(dwi*dzr-dwr*dzi)/den;
+    const ub=wr, vb=-wi;                      /* 翼型坐标速度 */
+    const uw=ub*ct-vb*st, vw=ub*st+vb*ct;     /* 转回世界坐标（数学 y 向上） */
+    return [uw,-vw];                          /* 画布 y 向下 */
+  }
+  const out=[], ys=[];
+  for(let y=42;y<=438;y+=19)ys.push(y);
+  for(const y0 of ys){
+    let x=18,y=y0;const pts=[[x,y]];
+    for(let n=0;n<1200;n++){
+      const v1=vel(x,y); if(!v1)break;
+      const m1=Math.hypot(v1[0],v1[1]); if(m1<1e-3)break;
+      const stp=3.0/m1;
+      const v2=vel(x+v1[0]*stp*.5,y+v1[1]*stp*.5); if(!v2)break;
+      const m2=Math.hypot(v2[0],v2[1])||1;
+      x+=v2[0]/m2*3.0; y+=v2[1]/m2*3.0;
+      if(x>742||y<3||y>H-3)break;
+      pts.push([x,y]);
+    }
+    if(pts.length>6)out.push(pts);
+  }
+  return out;
+}
+
 /* ========================= 状态 ========================= */
 const $=id=>document.getElementById(id);
 const CMDNAME={h:'悬停',f:'前进',b:'后退',l:'左移',r:'右移',cw:'顺时针自转',ccw:'逆时针自转',up:'上升',dn:'下降'};
@@ -540,41 +616,46 @@ const steps=[
  draw:(dt,t)=>{bg();
    const p=S.pick;
    const cols=['#8fa3c8','#8fa3c8',C.cyan,C.orange];
-   T('气流吹过桨叶',W/2,40,17,C.text,'center','700');
-   T('气流 →',40,120,13,C.blue);
-   /* 风洞流线：平滑位移场绕流，尾流里下洗/上洗 */
-   const lift=p===2?1:(p===3?-1:0);
-   const TEc=W/2+148, yTE=255+(p===3?-1:1)*148*Math.tan(10*Math.PI/180);
-   const TB=[[7,7],[44,44],[44,10],[10,44]][p<0?0:p];   /* 上、下表面厚度 */
-   const smooth=t=>t*t*(3-2*t);
-   function flowY(x,y0){
-     const sd=y0-255, side=sd>=0?1:-1, ad=Math.abs(sd);
-     const tSide=side<0?TB[0]:TB[1];
-     const A=tSide*1.15+6, sig=tSide*.9+10;
-     const push=side*A*Math.exp(-Math.pow(ad/sig,2))*Math.exp(-Math.pow((x-W/2)/210,4));  /* 绕流：越贴近叶片推开越多 */
-     const wake=lift*28*Math.exp(-Math.pow((y0-yTE)/110,2))*smooth(Math.min(1,Math.max(0,(x-TEc)/260)));
-     return y0+push+wake;
-   }
+   if(S.flowP!==p){S.flow=buildStream(p);S.flowP=p;}
+   const paths=S.flow||[];
+   /* 流线：按势流速度场积分出的真实绕流曲线，虚线随时间流动 */
    ctx.save();
-   ctx.strokeStyle='rgba(91,157,255,.5)';ctx.lineWidth=1.5;
-   ctx.setLineDash([13,11]);ctx.lineDashOffset=-t*70;
-   for(let i=0;i<10;i++){
-     const y0=145+i*26;
+   ctx.lineWidth=1.6;ctx.strokeStyle='rgba(96,165,255,.55)';
+   ctx.setLineDash([14,11]);ctx.lineDashOffset=-t*78;
+   paths.forEach(pts=>{
      ctx.beginPath();
-     for(let x=40;x<=710;x+=8){
-       const y=flowY(x,y0);
-       x===40?ctx.moveTo(x,y):ctx.lineTo(x,y);
-     }
+     pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));
      ctx.stroke();
+   });
+   ctx.restore();
+   /* 沿流线运动的粒子，增强“风在吹”的感觉 */
+   ctx.save();
+   for(let i=0;i<paths.length;i++){
+     const pts=paths[i]; if(pts.length<5)continue;
+     const u=(((t*0.15+i*0.137)%1)+1)%1;
+     const q=pts[Math.min(pts.length-1,Math.floor(u*(pts.length-1)))];
+     if(q[0]>724)continue;
+     ctx.beginPath();ctx.arc(q[0],q[1],2.2,0,7);ctx.fillStyle='rgba(190,225,255,.9)';ctx.fill();
    }
    ctx.restore();
+   rr(W/2-74,18,148,26,9,'rgba(8,14,30,.88)',null,0);
+   T('气流吹过桨叶',W/2,36,17,C.text,'center','700');
+   rr(16,74,88,24,8,'rgba(8,14,30,.88)',null,0);
+   T('来流 →',30,91,13,C.blue);
    if(p>=0){
-     ctx.save();ctx.translate(W/2,255);
-     ctx.fillStyle=cols[p];
+     ctx.save();ctx.translate(W/2,250);
      if(p===3)ctx.scale(1,-1);
      if(p>=2)ctx.rotate(10*Math.PI/180);
+     ctx.fillStyle=cols[p];
+     ctx.shadowColor=cols[p];ctx.shadowBlur=14;
      ctx.fill(p===0?P_FLAT:p===1?P_SYM:P_FOIL);
      ctx.restore();
+     /* 标出桨叶前缘/后缘的倾角，让学生看出“迎角” */
+     if(p>=2){
+       ctx.save();ctx.translate(W/2,250);ctx.rotate(10*Math.PI/180);
+       ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=1;ctx.setLineDash([4,5]);
+       ctx.beginPath();ctx.moveTo(-190,0);ctx.lineTo(190,0);ctx.stroke();ctx.restore();
+     }
    }else{
      ctx.save();ctx.setLineDash([7,8]);
      rr(W/2-165,205,330,100,12,'rgba(6,12,24,.72)','rgba(255,209,102,.42)',2);
@@ -582,15 +663,15 @@ const steps=[
      T('?',W/2,272,30,'rgba(255,209,102,.6)','center','700');
    }
    if(p===2){
-     arrow(650,308,650,152,C.green,8,32);
-     T('升力',650,128,19,C.green,'center','700');
-     T('气流向下偏 · 飞机被托起',W/2,430,15,C.green,'center');
+     arrow(690,300,690,150,C.green,8,32);
+     T('升力',690,126,19,C.green,'center','700');
+     T('桨叶把气流向下偏转 · 空气给桨叶一个向上的力',W/2,452,15,C.green,'center');
    }else if(p===3){
-     arrow(650,202,650,358,C.red,8,32);
-     T('力朝下',650,384,19,C.red,'center','700');
-     T('气流向上偏 · 飞机被往下按',W/2,430,15,C.red,'center');
+     arrow(690,200,690,352,C.red,8,32);
+     T('力朝下',690,378,19,C.red,'center','700');
+     T('迎角装反：气流被向上偏转 · 桨叶被往下按',W/2,452,15,C.red,'center');
    }else if(p>=0){
-     T('气流直穿 · 几乎没有升力',W/2,430,15,C.muted,'center');
+     T(p===0?'一块平板：气流直穿，上下不偏转，几乎没有升力':'上下对称：没有迎角时上下流线对称，也托不起飞机',W/2,452,14,C.muted,'center');
    }
  }
 },
@@ -624,14 +705,38 @@ const steps=[
  t:'怎么让它不转？',
  brief:'不换零件。点画面里的桨叶切换转向，试着让机身停下来。',
  ctrls:()=>`<div class="row"><button data-act="alldir">全部恢复同向</button></div>`,
- reset:()=>{S.dirs=[1,1,1,1];S.yaw=0;},
+ reset:()=>{S.dirs=[1,1,1,1];S.yaw=0;S.badT=0;S.roll=0;S.pitch=0;},
  d3:true,
  tick:(dt)=>{
    const net=S.dirs.reduce((a,b)=>a+b,0);
-   if(net!==0)S.yaw-=net*0.28*dt;
+   if(net!==0){
+     S.yaw-=net*0.28*dt;S.badT=0;
+     S.roll+=(0-S.roll)*Math.min(1,6*dt);S.pitch+=(0-S.pitch)*Math.min(1,6*dt);
+     return;
+   }
+   const diag=S.dirs[0]===S.dirs[2]&&S.dirs[1]===S.dirs[3];
+   if(!diag){
+     /* 相邻同向：净偏航为 0，但一给转向指令，两个同向桨在一侧，推力差变成侧倾力矩 */
+     S.badT+=dt;
+     const k=Math.max(0,S.badT-0.3);
+     const tilt=Math.min(0.64,k*k*0.9);
+     let tx=0,tz=0;
+     MP.forEach((m,i)=>{tx+=S.dirs[i]*m[1];tz-=S.dirs[i]*m[0];});
+     S.roll=-(tx/3)*tilt+Math.sin(S.badT*11)*tilt*0.07;
+     S.pitch=(tz/3)*tilt+Math.cos(S.badT*9)*tilt*0.05;
+     S.yaw-=Math.sin(S.badT*2.1)*0.5*dt*(1+1.6*tilt);
+   }else{
+     S.badT=0;
+     S.roll+=(0-S.roll)*Math.min(1,5*dt);S.pitch+=(0-S.pitch)*Math.min(1,5*dt);
+   }
  },
  tick3:(dt)=>{
-   putDrone({alt:1.6,yaw:-S.yaw});
+   const net=S.dirs.reduce((a,b)=>a+b,0);
+   const diag=S.dirs[0]===S.dirs[2]&&S.dirs[1]===S.dirs[3];
+   const bad=net===0&&!diag;
+   const alt=bad?1.6-0.42*Math.min(1,S.badT/2.4):1.6;
+   putDrone({alt,x:bad?S.roll*.45:0,yaw:-S.yaw,roll:S.roll,pitch:S.pitch});
+   if(R3&&R3.ok&&bad){const need=groundNeed(Math.max(Math.abs(S.roll),Math.abs(S.pitch)));if(R3.drone.position.y<need)R3.drone.position.y=need;}
    setProps([.8,.8,.8,.8],dt,S.dirs);
    setTarget(null);setWind(false);setAxes(false);
  },
@@ -643,7 +748,7 @@ const steps=[
      const dx=x-p.x,dy=y-p.y,dd=dx*dx+dy*dy;
      if(dd<bd){bd=dd;best=i;}
    });
-   if(best>=0&&bd<28*28){S.dirs[best]*=-1;
+   if(best>=0&&bd<28*28){S.dirs[best]*=-1;S.badT=0;S.roll=0;S.pitch=0;
      const net=S.dirs.reduce((a,b)=>a+b,0);
      if(net===0){
        const diag=S.dirs[0]===S.dirs[2]&&S.dirs[1]===S.dirs[3];
@@ -670,8 +775,9 @@ const steps=[
    const net=S.dirs.reduce((a,b)=>a+b,0);
    const diag=S.dirs[0]===S.dirs[2]&&S.dirs[1]===S.dirs[3];
    const ok=net===0&&diag;
-   plate(W/2-130,H-58,260,40);
-   T(ok?'✔ 停住了':(net===0?'△ 不转了，但转向会歪':'✘ 还在转'),W/2,H-31,17,ok?C.green:(net===0?C.gold:C.red),'center','700');
+   plate(W/2-150,H-58,300,40);
+   T(ok?'✔ 停住了':(net===0?'△ 不转，但一转就歪、往下掉':'✘ 还在转'),W/2,H-31,17,ok?C.green:(net===0?C.gold:C.red),'center','700');
+   
  }
 },
 /* 4 */{
@@ -682,7 +788,7 @@ const steps=[
   <button data-act="stop2">断电重来</button></div>`,
  reset:()=>{S.fly=false;S.alt=0;},
  d3:true,
- tick:(dt)=>{if(S.fly)S.alt=Math.min(9,S.alt+1.15*dt);},
+ tick:(dt)=>{if(S.fly)S.alt+=1.15*dt;},       /* 没有高度控制：一直爬升，不会停在 9 米 */
  tick3:(dt)=>{
    putDrone({alt:S.alt,pitch:S.fly?-.03:0});
    setProps(S.fly?[1,1,1,1]:[0,0,0,0],dt,[1,-1,1,-1]);
@@ -702,8 +808,8 @@ const steps=[
  ctrls:()=>`<div class="grid2">
   <label class="opt"><input type="radio" name="sensor" data-opt="h">离地多高</label>
   <label class="opt"><input type="radio" name="sensor" data-opt="a">歪了多少度</label>
-  <label class="opt"><input type="radio" name="sensor" data-opt="c">机身颜色</label>
-  <label class="opt"><input type="radio" name="sensor" data-opt="t">空气温度</label></div>
+  <label class="opt"><input type="radio" name="sensor" data-opt="time">飞了多长时间</label>
+  <label class="opt"><input type="radio" name="sensor" data-opt="rpm">四个桨各转多快</label></div>
   <div class="row"><button class="primary" data-act="checkopts">提交答案</button></div>`,
  reset:()=>{},
  d3:true,
@@ -774,8 +880,8 @@ const steps=[
      S.alt+=(3-S.alt)*Math.min(1,dt*2);
      return;
    }
-   if(S.fall){                                         /* 已拍地：桨停转，机身侧躺 */
-     S.phi=Math.min(Math.PI/2,S.phi+.8*dt);
+   if(S.fall){                                         /* 已拍地：桨停转，机身撑不住，继续翻倒扣在地上 */
+     S.phi+=(Math.PI-S.phi)*Math.min(1,5*dt);
      return;
    }
    S.phi=Math.min(1.44,S.phi+WIND_RATE*dt);             /* 阵风把桨盘吹歪 */
@@ -787,16 +893,15 @@ const steps=[
    if(S.alt<=0){S.alt=0;S.vz=0;S.fall=true;}
  },
  tick3:(dt)=>{
-   const vr=Math.min(Math.PI/2,S.phi);                 /* 姿态就用真实倾角，不再为防穿地在视觉上打折 */
-   putDrone({alt:S.alt,x:S.wx||0,roll:-vr,pitch:S.phi*.10,yaw:S.phi*.06});
+   const vr=Math.min(Math.PI,S.phi);                   /* 姿态用真实倾角：90° 后继续翻到 180° 倒扣 */
+   const pf=vr>Math.PI/2?Math.max(0,1-(vr-Math.PI/2)/(Math.PI/2)):1;
+   putDrone({alt:S.alt,x:S.wx||0,roll:-vr,pitch:S.phi*.10*pf,yaw:S.phi*.06});
    const thr=S.fall?0:(S.gust?Math.min(1,.5/Math.max(.2,Math.cos(S.phi))):0.5);
    setProps([thr,thr,thr,thr],dt,[1,-1,1,-1]);
-   /* 落地/侧翻时按模型实际最低点托住机身，避免机臂、桨叶和机身穿进地面。
-      数值为 0°→90° 每 5° 实测的机身最低点（相对机身中心），插值后留 3cm 余量，平滑不抖 */
-   const groundH=[0.346,0.376,0.402,0.425,0.446,0.617,0.787,0.951,1.108,1.257,1.397,1.526,1.645,1.751,1.844,1.924,1.99,2.042,2.079];
-   const gd=Math.min(90,Math.max(0,vr*180/Math.PI)),gi=Math.min(17,Math.floor(gd/5)),gf=gd/5-gi;
-   const need=0.03+groundH[gi]*(1-gf)+groundH[gi+1]*gf;
-   if(R3.drone.position.y<need)R3.drone.position.y=need;
+   /* 落地瞬间按模型最低点托住飞机，翻倒过程中保持贴地，避免机臂/桨叶穿进地面 */
+   const need=groundNeed(vr);
+   if(S.fall)R3.drone.position.y=need;
+   else if(R3.drone.position.y<need)R3.drone.position.y=need;
    setTarget(S.fall?null:3);setWind(S.gust);setAxes(false);
  },
  draw:()=>{if(noWebGL())return;hud();
@@ -804,7 +909,7 @@ const steps=[
    T('机身倾斜',30,42,13,C.muted);
    T(Math.round(S.phi*180/Math.PI)+'°',30,74,24,C.text,'left','700');
    if(S.gust)T('风从左边来 →',W-28,40,15,C.red,'right','700');
-   if(S.fall)T('摔下来了',W/2,H-24,18,C.red,'center','700');
+   if(S.fall)T(S.phi>Math.PI*.88?'摔下来了，翻了个底朝天':'摔下来了',W/2,42,19,C.red,'center','700');
  }
 },
 /* 8 */{
@@ -1121,8 +1226,8 @@ document.addEventListener('click',e=>{
      const msgs=[
       ['上下一样平，切空气时不产生向上的力。再想想。','bad'],
       ['上下对称、没有斜角，空气顺着两边滑过去，托不起来。','bad'],
-      ['对！上凸下平 + 斜着切进空气 = 升力。还得再做一片镜像的（正桨 / 反桨）。','good'],
-      ['迎角反了，空气被往上推，飞机被往下按。装反了。','bad']];
+      ['对！上凸下平 + 斜着切进空气 = 升力；右边 3D 模型的桨叶已经换成了这种带弯度的翼型。还得再做一片镜像的（正桨 / 反桨）。','good'],
+      ['迎角反了，空气被往上推，飞机被往下按，装反了。','bad']];
      fb(msgs[S.pick][0],msgs[S.pick][1]);
      break;}
    case 'fly': S.fly=true;S.spinV=0;break;
@@ -1135,6 +1240,8 @@ document.addEventListener('click',e=>{
      if(!got){fb('先选一个，再提交。','bad');break;}
      if(got.dataset.opt==='h')fb('对！只要知道「我现在几米」，就能跟 3 米比。气压计、超声波、激光测距都能测。','good');
      else if(got.dataset.opt==='a')fb('姿态也确实需要——但那是后面才被迫加上的。这一站先只留「高度」。','bad');
+     else if(got.dataset.opt==='time')fb('时间能算飞了多久、还剩多少电，但它不回答「现在离地多高」。','bad');
+     else if(got.dataset.opt==='rpm')fb('桨转多快是「油门给多大」，不是「飞机到了哪」：有风、电池变弱时同样的转速，高度并不一样。','bad');
      else fb('再想想：跟「3 米」直接比较的是哪一个量？','bad');
      break;}
    case 'resetctrl': S.alt=0;S.v=0;fb('回到地面，重新爬升。');break;
@@ -1175,7 +1282,7 @@ cv.addEventListener('click',e=>{
 /* ========================= 动画主循环 ========================= */
 let last=performance.now(),tt=0;
 function loop(now){
-  const dt=Math.min(.05,(now-last)/1000);last=now;tt+=dt;
+  const dt=Math.max(0,Math.min(.05,(now-last)/1000));last=now;tt+=dt;
   if(cur>0&&cur<TOTAL-1){
     const s=steps[cur-1];
     const screenOn=$('lesson').querySelector('.screen').classList.contains('on');
