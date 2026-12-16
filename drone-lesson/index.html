@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>动手造一台无人机 · 初一科技课</title>
+<style>
+:root{
+  --bg:#080e1c; --panel:#0e182c; --panel2:#142239; --line:#263a60;
+  --text:#e9f1ff; --muted:#94a8cc; --cyan:#37e2d5; --orange:#ff9f43;
+  --blue:#5b9dff; --green:#7ee787; --red:#ff6b7a; --gold:#ffd166;
+  --soft:rgba(120,160,220,.22);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#04070f;overflow:hidden}
+body{font-family:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+  color:var(--text);-webkit-font-smoothing:antialiased}
+#viewport{position:fixed;inset:0;background:#04070f}
+#stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;
+  transform:translate(-50%,-50%) scale(var(--scale,1));
+  background:var(--bg);overflow:hidden;box-shadow:0 0 90px rgba(0,0,0,.9)}
+#stage::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(110% 80% at 75% 0%,rgba(30,60,120,.20),transparent 60%),
+             radial-gradient(80% 70% at 0% 100%,rgba(20,50,100,.16),transparent 65%)}
+
+/* ---------- 页面 ---------- */
+.slide{position:absolute;inset:0;z-index:1;opacity:0;visibility:hidden;pointer-events:none}
+.slide.active{opacity:1;visibility:visible;pointer-events:auto;z-index:3;animation:fadeIn .22s ease both}
+.slide.noanim.active{animation:none}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+/* ---------- 分步出现（演讲者控制） ---------- */
+.step{opacity:0;visibility:hidden;transform:translateY(14px);pointer-events:none;
+  transition:opacity .4s ease,transform .4s ease,visibility 0s linear .4s}
+.step.on{opacity:1;visibility:visible;transform:none;pointer-events:auto;
+  transition:opacity .4s ease,transform .4s ease,visibility 0s}
+@media (prefers-reduced-motion:reduce){.step,.step.on{transition:none}}
+.no-transition .step{transition:none!important}
+
+/* ---------- 页眉 ---------- */
+.head{position:absolute;left:64px;top:44px;right:64px;z-index:2}
+.head h2{font-size:38px;font-weight:700;letter-spacing:.04em;line-height:1.25}
+
+/* ---------- 正文：左一句，右一图 ---------- */
+.body{position:absolute;left:64px;right:64px;top:160px;bottom:44px;z-index:2;
+  display:grid;grid-template-columns:372px 1fr;gap:24px}
+.left{display:flex;flex-direction:column;min-width:0;padding-bottom:58px}
+.brief{font-size:23px;line-height:1.7;letter-spacing:.01em}
+.brief em{font-style:normal;color:var(--cyan);font-weight:700}
+.brief b{color:#fff;font-weight:700}
+.controls{margin-top:24px;display:flex;flex-direction:column;gap:12px}
+.fb{margin-top:auto;padding-top:16px;border-top:1px solid var(--line);
+  font-size:17px;line-height:1.6;color:var(--muted)}
+.fb.good{color:var(--green)} .fb.bad{color:var(--red)}
+.fb:empty{display:none}
+
+/* ---------- 控件 ---------- */
+.row{display:flex;flex-wrap:wrap;gap:10px}
+button{font-family:inherit;font-size:17px;cursor:pointer;border-radius:10px;padding:11px 18px;
+  background:var(--panel2);color:var(--text);border:1px solid var(--line);transition:.15s}
+button:hover{border-color:var(--blue);background:#1b2d4d}
+button.primary{background:var(--blue);color:#06122b;border-color:var(--blue);font-weight:700}
+button.primary:hover{background:#7db2ff}
+button.sel,.blade.pick{border-color:var(--cyan);background:rgba(55,226,213,.12);color:var(--cyan)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.grid2 button,.grid3 button{width:100%;padding:12px 8px}
+/* 遥控器（双摇杆）布局 */
+.rc{display:flex;justify-content:center;align-items:center;gap:10px}
+.rc .stick{display:flex;flex-direction:column;align-items:center;gap:8px}
+.pad{display:grid;grid-template-columns:repeat(3,36px);grid-template-rows:repeat(3,36px);gap:5px;padding:9px;
+  border-radius:22px;background:radial-gradient(circle at 50% 48%,#152238,#0a1424 72%);
+  border:1px solid var(--soft);box-shadow:inset 0 0 18px rgba(0,0,0,.55)}
+.pad button{width:36px;height:36px;padding:0;font-size:15px;line-height:1;border-radius:10px;background:var(--panel2)}
+.pad .u{grid-area:1/2}.pad .l{grid-area:2/1}.pad .r{grid-area:2/3}.pad .d{grid-area:3/2}
+.pad .hub{grid-area:2/2;display:flex;align-items:center;justify-content:center;
+  font-style:normal;font-size:11px;color:var(--muted);border-radius:50%;
+  background:#08111f;border:1px solid rgba(90,130,190,.35)}
+.rc .nm{font-size:11px;color:var(--muted);letter-spacing:.03em;white-space:nowrap}
+.hbtn{width:54px;height:54px;padding:0;border-radius:50%;font-size:12px;line-height:1.25}
+.blade.bladecard{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;padding:9px 8px;font-size:15px;line-height:1.3;white-space:nowrap}
+.bladecard svg{width:100%;height:54px;display:block}
+.part{background:linear-gradient(155deg,rgba(120,160,220,.09),rgba(120,160,220,.02));
+  border:1px solid var(--soft);border-radius:12px;padding:12px 14px}
+.part b{display:block;font-size:17px;color:var(--cyan);font-weight:700}
+.part span{display:block;font-size:14px;color:var(--muted);margin-top:4px;line-height:1.5}
+.part.q b{color:var(--gold)}
+.opt{display:flex;align-items:center;gap:10px;font-size:17px;color:var(--text);
+  background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+  padding:11px 14px;cursor:pointer;transition:.15s}
+.opt:hover{border-color:var(--blue)}
+.opt input{width:16px;height:16px;accent-color:var(--cyan);cursor:pointer}
+.sline{display:flex;align-items:center;justify-content:space-between;
+  font-size:17px;color:var(--muted)}
+.sline b{color:var(--cyan);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:22px;accent-color:var(--cyan);cursor:pointer}
+
+/* ---------- 演示台 ---------- */
+.screen{position:relative;align-self:start;width:100%;border:1px solid var(--line);border-radius:16px;
+  overflow:hidden;background:#0d1628;box-shadow:0 18px 44px rgba(0,0,0,.45)}
+#cv{display:block;width:100%;height:auto;position:relative;z-index:1}
+#cv3{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:0;
+  opacity:0;transition:opacity .35s ease;pointer-events:none;background:#0a1425}
+.screen.three #cv3{opacity:1}
+
+/* ---------- 封面（无动画） ---------- */
+.cover-inner{position:absolute;left:96px;top:50%;transform:translateY(-50%);z-index:2;width:540px}
+.cover-inner h1{font-size:84px;font-weight:700;letter-spacing:.06em;line-height:1.18}
+.cover-photo{position:absolute;right:64px;top:50%;transform:translateY(-50%);
+  width:560px;height:420px;border-radius:20px;overflow:hidden;z-index:1;
+  border:1px solid rgba(120,160,220,.22);box-shadow:0 30px 70px rgba(0,0,0,.55)}
+.cover-photo img{display:block;width:100%;height:100%;object-fit:cover;
+  filter:saturate(.9) contrast(1.05) brightness(.94)}
+.cover-photo::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,rgba(4,7,15,0) 60%,rgba(4,7,15,.4))}
+
+/* ---------- 结束页 ---------- */
+.end-inner{position:absolute;left:0;right:0;top:210px;text-align:center;z-index:2}
+.end-inner .big{font-size:74px;font-weight:700;letter-spacing:.16em;text-indent:.16em}
+.end-inner .cn{font-size:27px;letter-spacing:.14em;color:var(--cyan);margin-top:22px}
+.end-inner .meta{font-size:18px;letter-spacing:.06em;color:var(--muted);margin-top:36px}
+
+/* ---------- HUD ---------- */
+.pager{position:absolute;right:24px;bottom:12px;z-index:10;font-size:14px;
+  letter-spacing:.12em;color:var(--muted);font-variant-numeric:tabular-nums}
+.pager b{color:var(--text);font-weight:600}
+.progress{position:absolute;left:0;bottom:0;height:2px;width:100%;background:rgba(255,255,255,.06);z-index:10}
+.progress i{display:block;height:100%;width:0;
+  background:linear-gradient(90deg,rgba(55,226,213,.4),var(--cyan));transition:width .35s ease}
+.ctrls{position:absolute;right:24px;top:20px;z-index:12;display:flex;gap:8px}
+.ctrl{width:34px;height:34px;padding:0;border-radius:9px;border:1px solid var(--soft);
+  background:rgba(9,14,28,.55);color:var(--muted);display:grid;place-items:center;font-size:18px}
+.ctrl:hover{color:var(--text);border-color:var(--cyan);background:var(--panel2)}
+.ctrl svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7}
+/* 左下角翻页 */
+.pnav{position:absolute;left:26px;bottom:14px;z-index:12;display:flex;gap:10px}
+.pnav button{width:44px;height:44px;padding:0;border-radius:12px;border:1px solid var(--soft);
+  background:rgba(9,14,28,.62);color:var(--text);display:grid;place-items:center;
+  cursor:pointer;transition:background .18s,border-color .18s,color .18s}
+.pnav button:hover{border-color:var(--cyan);background:var(--panel2);color:var(--cyan)}
+.pnav button:active{transform:scale(.95)}
+.pnav button:disabled{opacity:.26;cursor:default;border-color:var(--soft);
+  background:rgba(9,14,28,.4);color:var(--muted)}
+.pnav svg{width:22px;height:22px;stroke:currentColor;fill:none;
+  stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- 目录 / 黑屏 ---------- */
+.overlay{position:absolute;inset:0;z-index:20;background:rgba(6,10,22,.95);
+  opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s;padding:44px 64px}
+.overlay.show{opacity:1;visibility:visible}
+.ov-head{display:flex;justify-content:space-between;align-items:flex-end}
+.ov-head h2{font-size:30px;font-weight:700;letter-spacing:.1em}
+.ov-head h2 small{font-size:13px;letter-spacing:.2em;color:var(--muted);margin-left:12px;font-weight:400}
+.ov-head span{font-size:16px;letter-spacing:.16em;color:var(--muted)}
+.toc{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin-top:24px}
+.toc-item{border:1px solid var(--soft);border-radius:12px;padding:13px 16px;cursor:pointer;
+  display:flex;gap:14px;align-items:baseline;background:rgba(255,255,255,.02);transition:.18s}
+.toc-item:hover{border-color:var(--cyan);background:rgba(55,226,213,.07)}
+.toc-item.cur{border-color:var(--cyan);background:rgba(55,226,213,.11)}
+.toc-item .n{font-size:15px;color:var(--cyan);font-variant-numeric:tabular-nums}
+.toc-item .t{font-size:18px;font-weight:600}
+.ov-foot{margin-top:22px;font-size:15px;letter-spacing:.1em;color:var(--muted)}
+.ov-foot b{color:var(--text);font-weight:600}
+.blackout{position:absolute;inset:0;background:#000;z-index:25;opacity:0;visibility:hidden;
+  transition:.25s;display:grid;place-items:center;cursor:pointer}
+.blackout.show{opacity:1;visibility:visible}
+.blackout span{font-size:16px;letter-spacing:.3em;color:rgba(255,255,255,.3)}
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+
+    <!-- 封面 -->
+    <section class="slide cover noanim active">
+      <!-- 图片来源：无人机飞行 Josh Sorenson / Pexels（CC0）；产品图 rawpixel（CC0） -->
+      <div class="cover-inner">
+        <h1>动手造<br>一台无人机</h1>
+      </div>
+      <figure class="cover-photo">
+        <img src="assets/drone-cover.jpg" alt="一架白色四旋翼无人机在天空中飞行">
+      </figure>
+    </section>
+
+    <!-- 授课页（内容随站点切换） -->
+    <section class="slide lesson" id="lesson">
+      <div class="head step">
+        <h2 id="title"></h2>
+      </div>
+      <div class="body">
+        <div class="left">
+          <p class="brief step" id="brief"></p>
+          <div class="controls step" id="controls"></div>
+          <div class="fb" id="fb"></div>
+        </div>
+        <div class="screen step"><canvas id="cv3"></canvas><canvas id="cv"></canvas></div>
+      </div>
+    </section>
+
+    <!-- 结束页 -->
+    <section class="slide end noanim">
+      <div class="end-inner">
+        <div class="big step">闭环控制</div>
+        <div class="cn step">能看见自己 · 并且不停纠正自己的机器</div>
+      </div>
+    </section>
+
+    <div class="pager" id="pager"></div>
+    <div class="progress"><i id="bar"></i></div>
+    <div class="ctrls">
+      <button class="ctrl" id="btnMenu" title="目录 (O)">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <button class="ctrl" id="btnFull" title="全屏 (F)">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <div class="pnav">
+      <button id="btnPrev" title="上一页 (←)" aria-label="上一页">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button id="btnNext" title="下一页 (→)" aria-label="下一页">
+        <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+
+    <!-- 目录 -->
+    <div class="overlay" id="overlay">
+      <div class="ov-head">
+        <h2>目录 <small>CONTENTS</small></h2>
+        <span>动手造一台无人机</span>
+      </div>
+      <div class="toc" id="toc"></div>
+      <div class="ov-foot">← → 翻页 / 逐步显示　·　<b>O</b> 目录　·　<b>F</b> 全屏　·　<b>B</b> 黑屏　·　<b>Esc</b> 退出　·　<b>#3</b> 直接定位</div>
+    </div>
+
+    <!-- 黑屏 -->
+    <div class="blackout" id="blackout"><span>B / ESC 返回</span></div>
+  </div>
+</div>
+
+<script src="assets/three.min.js"></script>
+<script>
+/* ========================= 演示台绘制（逻辑画布 760 × 480） ========================= */
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const W=760,H=480, dpr=Math.min(2,window.devicePixelRatio||1);
+cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+const C={bg:'#0d1628',text:'#e9f1ff',muted:'#94a8cc',cyan:'#37e2d5',orange:'#ff9f43',
+  blue:'#5b9dff',green:'#7ee787',red:'#ff6b7a',gold:'#ffd166',line:'#263a60'};
+const F='"PingFang SC","Microsoft YaHei",sans-serif';
+/* 真实产品照片：第 1 站「零件」使用 */
+const PHOTO=new Image();PHOTO.src='assets/drone-product.jpg';
+/* 四种桨叶剖面共用同一套几何（弦长 300，中心为原点）：小图 SVG 与放大图 canvas 同源 */
+const FOIL='M-150 0 C-120 -60 -10 -46 150 0 Q0 10 -150 0Z';        // 上凸下平（翼型）
+const FOIL_SYM='M-150 0 C-120 -46 -10 -46 150 0 C-10 46 -120 46 -150 0Z'; // 上下对称
+const FOIL_FLAT='M-150 -6 H150 V6 H-150 Z';                          // 平板条
+const P_FOIL=new Path2D(FOIL), P_SYM=new Path2D(FOIL_SYM), P_FLAT=new Path2D(FOIL_FLAT);
+function bg(){ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(91,157,255,.06)';ctx.lineWidth=1;
+  for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}}
+function T(s,x,y,sz,col,align,weight){ctx.font=(weight||'400')+' '+sz+'px '+F;
+  ctx.fillStyle=col||C.text;ctx.textAlign=align||'left';ctx.textBaseline='alphabetic';ctx.fillText(s,x,y);}
+function rr(x,y,w,h,r,fill,stroke,lw){ctx.beginPath();
+  if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h);
+  if(fill){ctx.fillStyle=fill;ctx.fill();} if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||1;ctx.stroke();}}
+function arrow(x1,y1,x2,y2,col,lw,hd){const h=hd||9;ctx.strokeStyle=col;ctx.lineWidth=lw||2;
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  const a=Math.atan2(y2-y1,x2-x1);ctx.beginPath();ctx.moveTo(x2,y2);
+  ctx.lineTo(x2-h*Math.cos(a-.52),y2-h*Math.sin(a-.52));
+  ctx.lineTo(x2-h*Math.cos(a+.52),y2-h*Math.sin(a+.52));ctx.closePath();ctx.fillStyle=col;ctx.fill();}
+const ARM=[[-1,-1],[1,-1],[1,1],[-1,1]];
+/* 俯视四旋翼 */
+function droneTop(cx,cy,sc,o){
+  o=o||{};const d=sc*.62,pr=sc*.30;
+  const dirs=o.dirs||[1,1,1,1],th=o.thr||[.6,.6,.6,.6];
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(o.yaw||0);
+  ctx.strokeStyle='#33507f';ctx.lineWidth=sc*.085;ctx.lineCap='round';
+  ARM.forEach(p=>{ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(p[0]*d,p[1]*d);ctx.stroke();});
+  rr(-sc*.20,-sc*.20,sc*.40,sc*.40,sc*.07,'#1b2c4a',C.blue,2);
+  ctx.fillStyle=C.gold;ctx.beginPath();ctx.arc(0,-sc*.27,sc*.045,0,7);ctx.fill();
+  T('前',0,-sc*.36,11,C.gold,'center');
+  ARM.forEach((p,i)=>{
+    const x=p[0]*d,y=p[1]*d;
+    ctx.save();ctx.translate(x,y);
+    const col=dirs[i]>0?C.cyan:C.orange;
+    ctx.fillStyle=col;ctx.globalAlpha=.07+th[i]*.14;
+    ctx.beginPath();ctx.arc(0,0,pr*1.15,0,7);ctx.fill();ctx.globalAlpha=1;
+    ctx.strokeStyle='rgba(255,255,255,.14)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(0,0,pr,0,7);ctx.stroke();
+    ctx.save();ctx.rotate((o.t||0)*(th[i]>.02?(3+th[i]*13):0)*dirs[i]+i*.8);
+    ctx.fillStyle=col;
+    for(let k=0;k<2;k++){ctx.save();ctx.rotate(k*Math.PI);
+      ctx.beginPath();ctx.ellipse(pr*.55,0,pr*.55,pr*.13,0,0,7);ctx.fill();ctx.restore();}
+    ctx.restore();
+    ctx.strokeStyle=col;ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(0,0,pr*1.30,dirs[i]>0?-.9:.9,dirs[i]>0?.9:2.3);ctx.stroke();
+    ctx.restore();
+    if(o.tags) T((i+1)+'',x,y+5,12,'#0a1428','center','700');
+  });
+  ctx.restore();
+}
+/* ========================= 三维演示台（Three.js 本地离线） ========================= */
+const cv3=document.getElementById('cv3');
+const M_PER=.80, LIFT0=.36;                                /* 1 米高度 ≈ 0.80 场景单位 */
+/* 第 8 站风的物理参数 */
+const G=9.8;                    /* 重力加速度 m/s² */
+const THRUST_MAX=1.30;          /* 四个桨总推力上限，以悬停所需推力为 1 */
+const WIND_RATE=.46;            /* 阵风滚转力矩使倾角增大的角速度 rad/s（约 26°/s） */
+const WIND_VIEW=.035;           /* 真实水平位移 → 画面位移的缩放（避免几米就飞出画框） */
+const MP=[[-.75,-.75],[.75,-.75],[.75,.75],[-.75,.75]];    /* 电机平面坐标，顺序同 ARM */
+let R3=null;
+const droneY=alt=>LIFT0+Math.max(0,alt||0)*M_PER;
+
+function ensure3D(){
+  if(R3)return R3;
+  if(!window.THREE){R3={ok:false};return R3;}
+  let rd;
+  try{rd=new THREE.WebGLRenderer({canvas:cv3,antialias:true});}
+  catch(e){R3={ok:false};return R3;}
+  rd.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+  rd.setSize(W,H,false);
+  rd.shadowMap.enabled=true;rd.shadowMap.type=THREE.PCFSoftShadowMap;
+  if(THREE.sRGBEncoding!=null)rd.outputEncoding=THREE.sRGBEncoding;
+
+  const scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x070d18);
+  scene.fog=new THREE.Fog(0x070d18,12,28);
+  const camera=new THREE.PerspectiveCamera(38,W/H,.1,160);
+  camera.position.set(4.3,3.1,6.4);camera.lookAt(0,1.9,0);
+
+  /* ---- 灯光 ---- */
+  scene.add(new THREE.HemisphereLight(0x9fc2ff,0x04080f,.5));
+  const key=new THREE.DirectionalLight(0xffffff,1.15);
+  key.position.set(2.6,9,4.2);key.castShadow=true;
+  key.shadow.mapSize.set(1024,1024);
+  key.shadow.camera.left=-6;key.shadow.camera.right=6;
+  key.shadow.camera.top=7;key.shadow.camera.bottom=-4;
+  key.shadow.camera.near=1;key.shadow.camera.far=26;
+  key.shadow.camera.updateProjectionMatrix();
+  key.shadow.bias=-.0008;
+  scene.add(key);
+  const rim=new THREE.DirectionalLight(0x37e2d5,.6);rim.position.set(-6,3.5,-5);scene.add(rim);
+  const warm=new THREE.PointLight(0xffb066,.4,16);warm.position.set(2.4,4.2,3.2);scene.add(warm);
+
+  /* ---- 地面与网格 ---- */
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),
+    new THREE.MeshLambertMaterial({color:0x02050c}));
+  ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+  const grid=new THREE.GridHelper(30,30,0x4b7fbf,0x1f3d61);
+  grid.position.y=.012;grid.material.transparent=true;grid.material.opacity=.85;
+  scene.add(grid);
+  /* 起飞点 */
+  const pad=new THREE.Mesh(new THREE.RingGeometry(1.05,1.14,72),
+    new THREE.MeshBasicMaterial({color:0x2f6f9f,transparent:true,opacity:.55,side:THREE.DoubleSide}));
+  pad.rotation.x=-Math.PI/2;pad.position.y=.014;scene.add(pad);
+
+  /* ---- 机体 ---- */
+  const drone=new THREE.Group();drone.scale.set(1.22,1.22,1.22);drone.rotation.order='YXZ';scene.add(drone);
+  const bodyMat=new THREE.MeshStandardMaterial({color:0x20344f,roughness:.55,metalness:.25});
+  const darkMat=new THREE.MeshStandardMaterial({color:0x111d30,roughness:.75,metalness:.2});
+  const goldMat=new THREE.MeshStandardMaterial({color:0xffd166,roughness:.4,metalness:.3,emissive:0x2b2000});
+  const bladeMat=new THREE.MeshStandardMaterial({color:0x93a7cb,roughness:.4,metalness:.15});
+  function part(geo,mat,x,y,z,parent){
+    const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);
+    m.castShadow=true;m.receiveShadow=true;(parent||drone).add(m);return m;
+  }
+  /* 交叉机臂 */
+  const armGeo=new THREE.BoxGeometry(2.12,.07,.11);
+  part(armGeo,bodyMat,0,0,0).rotation.y=Math.PI/4;
+  part(armGeo,bodyMat,0,0,0).rotation.y=-Math.PI/4;
+  /* 机身与上盖 */
+  part(new THREE.BoxGeometry(.62,.17,.44),bodyMat,0,.02,0);
+  const canopy=part(new THREE.SphereGeometry(.20,24,12),darkMat,0,.10,.01);
+  canopy.scale.set(1.35,.62,1.05);
+  /* 金色机头（朝 -Z） */
+  part(new THREE.BoxGeometry(.14,.075,.12),goldMat,0,.085,-.20);
+  part(new THREE.BoxGeometry(.06,.05,.06),goldMat,0,.02,-.245);
+  /* 云台相机 */
+  const gim=new THREE.Group();gim.position.set(0,-.16,-.16);drone.add(gim);
+  part(new THREE.BoxGeometry(.16,.13,.13),darkMat,0,0,0,gim);
+  const lens=part(new THREE.CylinderGeometry(.048,.048,.05,18),
+    new THREE.MeshStandardMaterial({color:0x050a12,roughness:.15,metalness:.7}),0,0,-.085,gim);
+  lens.rotation.x=Math.PI/2;
+  /* 起落架 */
+  [-.23,.23].forEach(x=>{
+    part(new THREE.BoxGeometry(.055,.028,.60),darkMat,x,-.27,0);
+    [-.2,.2].forEach(z=>{
+      const s=part(new THREE.CylinderGeometry(.018,.018,.18,8),darkMat,x,-.18,z);
+      s.rotation.z=x>0?.35:-.35;
+    });
+  });
+  /* 四个电机与桨叶 */
+  const props=[],motors=[];
+  MP.forEach(p=>{
+    part(new THREE.CylinderGeometry(.075,.095,.13,18),darkMat,p[0],.115,p[1]);
+    part(new THREE.CylinderGeometry(.05,.05,.03,14),goldMat,p[0],.19,p[1]);
+    const pg=new THREE.Group();pg.position.set(p[0],.21,p[1]);drone.add(pg);
+    [1,-1].forEach(sgn=>{
+      const bl=part(new THREE.BoxGeometry(.56,.014,.09),bladeMat,sgn*.29,0,0,pg);
+      bl.rotation.x=.18;                                 /* 桨叶迎角 */
+    });
+    const disc=new THREE.Mesh(new THREE.CircleGeometry(.60,40),
+      new THREE.MeshBasicMaterial({color:0x37e2d5,transparent:true,opacity:.05,
+        side:THREE.DoubleSide,depthWrite:false}));
+    disc.rotation.x=-Math.PI/2;disc.position.y=.015;pg.add(disc);
+    const mo=new THREE.Object3D();mo.position.set(p[0],.25,p[1]);drone.add(mo);
+    props.push({grp:pg,disc,dir:1});motors.push(mo);
+  });
+
+  /* ---- 目标高度环 ---- */
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.45,.022,8,80),
+    new THREE.MeshBasicMaterial({color:0x7ee787,transparent:true,opacity:.9}));
+  ring.rotation.x=Math.PI/2;ring.visible=false;scene.add(ring);
+  const ringDisc=new THREE.Mesh(new THREE.CircleGeometry(1.45,56),
+    new THREE.MeshBasicMaterial({color:0x7ee787,transparent:true,opacity:.05,
+      side:THREE.DoubleSide,depthWrite:false}));
+  ringDisc.rotation.x=-Math.PI/2;ringDisc.visible=false;scene.add(ringDisc);
+  const guide=new THREE.Mesh(new THREE.CylinderGeometry(.007,.007,1,6),
+    new THREE.MeshBasicMaterial({color:0x7ee787,transparent:true,opacity:.35}));
+  guide.visible=false;scene.add(guide);
+
+  /* ---- 阵风：一串水平气流，从画面左侧吹向右侧 ---- */
+  const wind=new THREE.Group();wind.visible=false;scene.add(wind);
+  for(let i=0;i<18;i++){
+    const len=1.75+(i%3)*.45;
+    const g=new THREE.BufferGeometry().setFromPoints(
+      [new THREE.Vector3(0,0,0),new THREE.Vector3(len,0,0)]);
+    const ln=new THREE.Line(g,new THREE.LineBasicMaterial({color:0xff8a96,transparent:true,opacity:.85}));
+    ln.userData={y:.75+i*.135,z:-1.5+(i%9)*.37,x:-3+((i*.53)%6),sp:4.2+(i%3)*1.1};
+    wind.add(ln);
+  }
+
+  /* ---- 姿态参考轴（地面） ---- */
+  const axes=new THREE.AxesHelper(2.2);
+  axes.position.y=.02;axes.visible=false;scene.add(axes);
+
+  R3={ok:true,renderer:rd,scene,camera,drone,props,motors,ring,ringDisc,guide,wind,axes,
+    vec:new THREE.Vector3()};
+  drone.position.set(0,LIFT0,0);
+  return R3;
+}
+function putDrone(o){
+  o=o||{};
+  const base=o.alt==null?LIFT0:droneY(o.alt);
+  R3.drone.position.set(o.x||0,base+(o.dy||0),o.z||0);
+  R3.drone.rotation.set(o.pitch||0,o.yaw||0,o.roll||0);
+}
+function setProps(thr,dt,dirs){
+  if(!R3||!R3.ok)return;
+  R3.props.forEach((p,i)=>{
+    p.dir=(dirs&&dirs[i]!=null)?dirs[i]:1;
+    const s=Math.max(0,Math.min(1,thr&&thr[i]!=null?thr[i]:.5));
+    p.grp.rotation.y-=p.dir*(s*42)*dt;      /* 转速为 0 时桨叶完全不动；+dir 对应俯视顺时针 */
+    p.disc.material.opacity=.015+s*.15;
+    p.disc.material.color.setHex(p.dir>0?0x37e2d5:0xff9f43);
+  });
+}
+function setTarget(y){
+  if(!R3||!R3.ok)return;
+  const on=y!=null;
+  R3.ring.visible=on;R3.ringDisc.visible=on;R3.guide.visible=on;
+  if(on){R3.ring.position.y=droneY(y);R3.ringDisc.position.y=droneY(y);}
+}
+function setWind(on){if(R3&&R3.ok)R3.wind.visible=!!on;}
+function setAxes(on){if(R3&&R3.ok)R3.axes.visible=!!on;}
+function render3D(t){
+  if(!R3||!R3.ok)return;
+  if(R3.guide.visible){
+    const d=R3.drone.position;
+    R3.guide.position.set(d.x,Math.max(.001,d.y)/2,d.z);
+    R3.guide.scale.y=Math.max(.001,d.y);
+  }
+  if(R3.wind.visible){
+    R3.wind.children.forEach(ln=>{
+      const u=ln.userData;
+      ln.position.set((((u.x+t*u.sp)%6)+6)%6-3,u.y,u.z);
+    });
+  }
+  R3.renderer.render(R3.scene,R3.camera);
+}
+function hud(){ctx.clearRect(0,0,W,H);}
+function plate(x,y,w,h){rr(x,y,w,h,10,'rgba(6,12,24,.62)','rgba(120,160,220,.22)',1);}
+function noWebGL(){
+  if(R3&&R3.ok)return false;
+  ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  T('当前浏览器未启用 WebGL，三维演示无法显示',W/2,H/2,17,C.muted,'center');
+  return true;
+}
+function proj3(obj){
+  obj.getWorldPosition(R3.vec);R3.vec.project(R3.camera);
+  return {x:(R3.vec.x*.5+.5)*W,y:(R3.vec.y*-.5+.5)*H,ok:R3.vec.z<1};
+}
+/* ========================= 状态 ========================= */
+const $=id=>document.getElementById(id);
+const CMDNAME={h:'悬停',f:'前进',b:'后退',l:'左移',r:'右移',cw:'顺时针自转',ccw:'逆时针自转',up:'上升',dn:'下降'};
+let cur=0,S={},stepIdx=0,pageReveals=[];
+function fb(s,cls){const e=$('fb');e.textContent=s||'';e.className='fb'+(cls?' '+cls:'');}
+
+/* ========================= 12 站：每站一句 + 一组控件 + 一幅演示 ========================= */
+const steps=[
+/* 0 */{
+ k:'第 1 站 · 开工', t:'造一台无人机，需要什么？',
+ brief:'先看右边的真机。<em>和同桌说一说</em>：你看到了哪些部件？还缺什么？',
+ ctrls:()=>`<div class="grid2">
+  <div class="part"><b>什么产生升力？</b></div>
+  <div class="part"><b>什么带动桨叶？</b></div>
+  <div class="part"><b>什么连成一体？</b></div>
+  <div class="part q"><b>谁来指挥？</b></div></div>`,
+ reset:()=>{},
+ draw:(dt,t)=>{
+   bg();
+   if(PHOTO.complete&&PHOTO.naturalWidth){
+     const s=Math.max(W/PHOTO.naturalWidth,H/PHOTO.naturalHeight);
+     const dw=PHOTO.naturalWidth*s,dh=PHOTO.naturalHeight*s;
+     ctx.drawImage(PHOTO,(W-dw)/2,(H-dh)/2,dw,dh);
+     const g=ctx.createLinearGradient(0,0,0,H);
+     g.addColorStop(0,'rgba(4,7,15,.05)');g.addColorStop(1,'rgba(4,7,15,.45)');
+     ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+   }else droneTop(W/2,H/2,165,{t,dirs:[1,-1,1,-1],thr:[.55,.55,.55,.55]});
+ }
+},
+/* 1 */{
+ k:'第 2 站 · 零件', t:'哪片桨叶能托起飞机？',
+ brief:'四片桨叶，只有一片能把空气往下推。<em>先选，再解释。</em>',
+ ctrls:()=>`<div class="grid2">
+  <button class="blade bladecard" data-act="blade" data-i="0"><svg viewBox="-165 -62 330 124">
+    <path d="${FOIL_FLAT}" fill="#8fa3c8"/></svg><span>A</span></button>
+  <button class="blade bladecard" data-act="blade" data-i="1"><svg viewBox="-165 -62 330 124">
+    <path d="${FOIL_SYM}" fill="#8fa3c8"/></svg><span>B</span></button>
+  <button class="blade bladecard" data-act="blade" data-i="2"><svg viewBox="-165 -62 330 124">
+    <path d="${FOIL}" fill="#8fa3c8" transform="rotate(10)"/></svg><span>C</span></button>
+  <button class="blade bladecard" data-act="blade" data-i="3"><svg viewBox="-165 -62 330 124">
+    <path d="${FOIL}" fill="#8fa3c8" transform="scale(1,-1) rotate(10)"/></svg><span>D</span></button></div>`,
+ reset:()=>{S.pick=-1;},
+ draw:(dt,t)=>{bg();
+   const p=S.pick;
+   const cols=['#8fa3c8','#8fa3c8',C.cyan,C.orange];
+   T('气流吹过桨叶',W/2,40,17,C.text,'center','700');
+   T('气流 →',40,120,13,C.blue);
+   /* 风洞流线：平滑位移场绕流，尾流里下洗/上洗 */
+   const lift=p===2?1:(p===3?-1:0);
+   const TEc=W/2+148, yTE=255+(p===3?-1:1)*148*Math.tan(10*Math.PI/180);
+   const TB=[[7,7],[44,44],[44,10],[10,44]][p<0?0:p];   /* 上、下表面厚度 */
+   const smooth=t=>t*t*(3-2*t);
+   function flowY(x,y0){
+     const sd=y0-255, side=sd>=0?1:-1, ad=Math.abs(sd);
+     const tSide=side<0?TB[0]:TB[1];
+     const A=tSide*1.15+6, sig=tSide*.9+10;
+     const push=side*A*Math.exp(-Math.pow(ad/sig,2))*Math.exp(-Math.pow((x-W/2)/210,4));  /* 绕流：越贴近叶片推开越多 */
+     const wake=lift*28*Math.exp(-Math.pow((y0-yTE)/110,2))*smooth(Math.min(1,Math.max(0,(x-TEc)/260)));
+     return y0+push+wake;
+   }
+   ctx.save();
+   ctx.strokeStyle='rgba(91,157,255,.5)';ctx.lineWidth=1.5;
+   ctx.setLineDash([13,11]);ctx.lineDashOffset=-t*70;
+   for(let i=0;i<10;i++){
+     const y0=145+i*26;
+     ctx.beginPath();
+     for(let x=40;x<=710;x+=8){
+       const y=flowY(x,y0);
+       x===40?ctx.moveTo(x,y):ctx.lineTo(x,y);
+     }
+     ctx.stroke();
+   }
+   ctx.restore();
+   if(p>=0){
+     ctx.save();ctx.translate(W/2,255);
+     ctx.fillStyle=cols[p];
+     if(p===3)ctx.scale(1,-1);
+     if(p>=2)ctx.rotate(10*Math.PI/180);
+     ctx.fill(p===0?P_FLAT:p===1?P_SYM:P_FOIL);
+     ctx.restore();
+   }else{
+     ctx.save();ctx.setLineDash([7,8]);
+     rr(W/2-165,205,330,100,12,'rgba(6,12,24,.72)','rgba(255,209,102,.42)',2);
+     ctx.restore();
+     T('?',W/2,272,30,'rgba(255,209,102,.6)','center','700');
+   }
+   if(p===2){
+     arrow(650,308,650,152,C.green,8,32);
+     T('升力',650,128,19,C.green,'center','700');
+     T('气流向下偏 · 飞机被托起',W/2,430,15,C.green,'center');
+   }else if(p===3){
+     arrow(650,202,650,358,C.red,8,32);
+     T('力朝下',650,384,19,C.red,'center','700');
+     T('气流向上偏 · 飞机被往下按',W/2,430,15,C.red,'center');
+   }else if(p>=0){
+     T('气流直穿 · 几乎没有升力',W/2,430,15,C.muted,'center');
+   }
+ }
+},
+/* 2 */{
+ k:'第 3 站 · 第一次试飞', t:'试飞一下',
+ brief:'点「通电起飞」，<em>注意看机身</em>。',
+ ctrls:()=>`<div class="row">
+  <button class="primary" data-act="fly">通电起飞</button>
+  <button data-act="stopfly">断电重来</button></div>`,
+ reset:()=>{S.fly=false;S.yaw=0;S.spinV=0;S.alt=0;},
+ d3:true,
+ tick:(dt)=>{if(S.fly){
+   S.spinV=Math.min(95,S.spinV+18*dt);S.yaw-=S.spinV*Math.PI/180*dt;
+   S.alt+=0.8*dt;                                    /* 没有高度控制：一直爬升 */
+ }},
+ tick3:(dt)=>{
+   putDrone({alt:S.alt,yaw:-S.yaw});
+   setProps(S.fly?[1,1,1,1]:[0,0,0,0],dt,[1,1,1,1]);
+   setTarget(null);setWind(false);setAxes(false);
+ },
+ draw:()=>{if(noWebGL())return;hud();
+   if(!S.fly)T('点「通电起飞」，盯住机身和高度',W/2,H-24,15,C.muted,'center');
+   else{
+     plate(20,20,206,76);
+     T('当前高度',32,44,13,C.muted);
+     T(S.alt.toFixed(2)+' m',32,78,26,C.text,'left','700');
+   }
+ }
+},
+/* 3 */{
+ k:'第 4 站 · 改', t:'怎么让它不转？',
+ brief:'不换零件。点画面里的桨叶切换转向，试着让机身停下来。',
+ ctrls:()=>`<div class="row"><button data-act="alldir">全部恢复同向</button></div>`,
+ reset:()=>{S.dirs=[1,1,1,1];S.yaw=0;},
+ d3:true,
+ tick:(dt)=>{
+   const net=S.dirs.reduce((a,b)=>a+b,0);
+   if(net!==0)S.yaw-=net*0.28*dt;
+ },
+ tick3:(dt)=>{
+   putDrone({alt:1.6,yaw:-S.yaw});
+   setProps([.8,.8,.8,.8],dt,S.dirs);
+   setTarget(null);setWind(false);setAxes(false);
+ },
+ click:(x,y)=>{
+   if(!R3||!R3.ok)return;
+   let best=-1,bd=1e9;
+   R3.motors.forEach((m,i)=>{
+     const p=proj3(m);if(!p.ok)return;
+     const dx=x-p.x,dy=y-p.y,dd=dx*dx+dy*dy;
+     if(dd<bd){bd=dd;best=i;}
+   });
+   if(best>=0&&bd<28*28){S.dirs[best]*=-1;
+     const net=S.dirs.reduce((a,b)=>a+b,0);
+     if(net===0){
+       const diag=S.dirs[0]===S.dirs[2]&&S.dirs[1]===S.dirs[3];
+       fb(diag?'停住了。看看四个桨的转向，你发现了什么规律？':
+         '机身停住了（两顺两逆抵消了扭力）。再试试对角同向，真机那样才不会在转向时歪斜。','good');
+     }else fb('切换了桨 '+(best+1)+' 的转向。');}
+ },
+ draw:()=>{if(noWebGL())return;hud();
+   plate(18,18,168,112);
+   S.dirs.forEach((d,i)=>{
+     const col=d>0?C.cyan:C.orange;
+     T('桨 '+(i+1)+'   '+(d>0?'顺时针':'逆时针'),30,42+i*22,14,col,'left','700');
+   });
+   if(R3&&R3.ok){
+     R3.motors.forEach((m,i)=>{
+       const p=proj3(m);if(!p.ok)return;
+       const col=S.dirs[i]>0?C.cyan:C.orange;
+       ctx.beginPath();ctx.arc(p.x,p.y,13,0,7);
+       ctx.fillStyle='rgba(6,12,24,.78)';ctx.fill();
+       ctx.strokeStyle=col;ctx.lineWidth=2;ctx.stroke();
+       T((i+1)+'',p.x,p.y+5,13,col,'center','700');
+     });
+   }
+   const ok=S.dirs.reduce((a,b)=>a+b,0)===0;
+   plate(W/2-78,H-58,156,40);
+   T(ok?'✔ 停住了':'✘ 还在转',W/2,H-31,17,ok?C.green:C.red,'center','700');
+ }
+},
+/* 4 */{
+ k:'第 5 站 · 第二次试飞', t:'再飞一次',
+ brief:'机身不转了。再起飞，观察高度会不会自己停下来。',
+ ctrls:()=>`<div class="row">
+  <button class="primary" data-act="fly2">起飞</button>
+  <button data-act="stop2">断电重来</button></div>`,
+ reset:()=>{S.fly=false;S.alt=0;},
+ d3:true,
+ tick:(dt)=>{if(S.fly)S.alt=Math.min(9,S.alt+1.15*dt);},
+ tick3:(dt)=>{
+   putDrone({alt:S.alt,pitch:S.fly?-.03:0});
+   setProps(S.fly?[1,1,1,1]:[0,0,0,0],dt,[1,-1,1,-1]);
+   setTarget(null);setWind(false);setAxes(false);
+ },
+ draw:()=>{if(noWebGL())return;hud();
+   plate(20,20,206,76);
+   T('当前高度',32,44,13,C.muted);
+   T(S.alt.toFixed(2)+' m',32,78,26,C.text,'left','700');
+   if(!S.fly)T('点「起飞」，盯住高度读数',24,H-20,15,C.muted);
+   if(S.fly&&S.alt>3.2)T('它能停在某个高度吗？',W/2,58,20,C.gold,'center','700');
+ }
+},
+/* 5 */{
+ k:'第 6 站 · 加装备', t:'想停在 3 米',
+ brief:'要让飞机停在 3 米，它<em>最少</em>需要知道自己哪个量？',
+ ctrls:()=>`<div class="grid2">
+  <label class="opt"><input type="radio" name="sensor" data-opt="h">离地多高</label>
+  <label class="opt"><input type="radio" name="sensor" data-opt="a">歪了多少度</label>
+  <label class="opt"><input type="radio" name="sensor" data-opt="c">机身颜色</label>
+  <label class="opt"><input type="radio" name="sensor" data-opt="t">空气温度</label></div>
+  <div class="row"><button class="primary" data-act="checkopts">提交答案</button></div>`,
+ reset:()=>{},
+ d3:true,
+ tick3:(dt)=>{
+   putDrone({alt:1.8});
+   setProps([.5,.5,.5,.5],dt,[1,-1,1,-1]);
+   setTarget(null);setWind(false);setAxes(false);
+ },
+ draw:()=>{if(noWebGL())return;hud();
+   plate(W/2-92,16,184,42);
+   T('它需要知道哪个量？',W/2,44,16,C.gold,'center','700');
+ }
+},
+/* 6 */{
+ k:'第 7 站 · 第一次闭环', t:'让它自己停在 3 米',
+ brief:'目标 3 米。只靠「看高度、调转速」，能让它停住吗？',
+ ctrls:()=>`<div class="sline"><span>目标高度</span><b id="tgtv">3.0 m</b></div>
+  <input id="tgt" type="range" min="1" max="4.5" step="0.1" value="3">
+  <div class="row"><button data-act="resetctrl">回到地面</button>
+  <button data-act="windon">去室外（有风）</button></div>`,
+ reset:()=>{S.alt=0;S.v=0;S.thr=.5;S.target=3;S.judge='低于目标';},
+ d3:true,
+ tick:(dt,t)=>{
+   const err=S.target-S.alt;
+   let des=.5+Math.max(-.4,Math.min(.4,err*.34))-S.v*.14;
+   S.thr=Math.max(.04,Math.min(1,des));
+   S.judge=err>.06?'低于目标':(err<-.06?'高于目标':'接近目标');
+   const a=(S.thr-.5)*9.2;
+   S.v=S.v*Math.exp(-.48*dt)+a*dt;S.alt+=S.v*dt;if(S.alt<0){S.alt=0;S.v=0;}
+ },
+ tick3:(dt)=>{
+   putDrone({alt:S.alt});
+   setProps([S.thr,S.thr,S.thr,S.thr],dt,[1,-1,1,-1]);
+   setTarget(S.target);setWind(false);setAxes(false);
+ },
+ draw:()=>{if(noWebGL())return;hud();
+   plate(18,18,206,92);
+   T('当前高度',30,42,13,C.muted);
+   T(S.alt.toFixed(2)+' m',30,74,26,C.text,'left','700');
+   T('目标 '+S.target.toFixed(1)+' m',30,96,13,C.green);
+   /* 电机转速：与左栏卡片对称的大号读数，后排也能看清 */
+   plate(W-242,18,224,92);
+   T('电机转速',W-30,40,14,C.muted,'right');
+   T(Math.round(S.thr*100)+'%',W-30,82,36,C.cyan,'right','700');
+   rr(W-226,94,196,10,5,'rgba(8,20,38,.85)',C.line,1);
+   rr(W-225,95,194*Math.max(0,Math.min(1,S.thr)),8,4,C.cyan);
+   const col=S.judge==='接近目标'?C.green:(S.judge==='低于目标'?C.gold:C.orange);
+   T(S.judge,24,H-20,16,col,'left','700');
+ }
+},
+/* 7 */{
+ k:'第 8 站 · 室外翻车', t:'到室外飞一次',
+ brief:'把飞机放到室外悬停，来一阵风，观察它的姿态。',
+ ctrls:()=>`<div class="row">
+  <button class="primary" data-act="gust">来一阵风</button>
+  <button data-act="resetgust">重新悬停</button></div>`,
+ reset:()=>{S.alt=3;S.phi=0;S.vx=0;S.vz=0;S.gust=false;S.fall=false;S.wx=0;},
+ d3:true,
+ /* 物理：风 → 倾角 → 升力方向偏 → 水平被推走 + 垂直托不住 → 掉高
+    只有高度环、没有姿态环的飞控，倾斜了也没人纠正，只会越歪越狠。
+    垂直：L·cosφ 必须撑住重力；推力封顶 THRUST_MAX 后 cosφ < 1/1.3 就撑不住
+    水平：水平分量 L·sinφ = mg·tanφ，倾角越大推得越快（正反馈） */
+ tick:(dt)=>{
+   dt=Math.min(dt,.04);
+   if(!S.gust){                                        /* 没风：稳稳悬停 */
+     S.phi*=Math.pow(.01,dt);S.vx=0;S.vz=0;
+     S.wx+=(0-S.wx)*Math.min(1,dt*2);
+     S.alt+=(3-S.alt)*Math.min(1,dt*2);
+     return;
+   }
+   if(S.fall){                                         /* 已拍地：桨停转，机身侧躺 */
+     S.phi=Math.min(Math.PI/2,S.phi+.8*dt);
+     return;
+   }
+   S.phi=Math.min(1.44,S.phi+WIND_RATE*dt);             /* 阵风把桨盘吹歪 */
+   const cp=Math.cos(S.phi);
+   const av=cp>1/THRUST_MAX?0:G*(THRUST_MAX*cp-1);      /* 垂直：托不住就掉 */
+   const ah=G*Math.tan(S.phi);                          /* 水平：升力斜了推着走 */
+   S.vz+=av*dt;S.vx+=ah*dt;
+   S.alt+=S.vz*dt;S.wx+=S.vx*WIND_VIEW*dt;
+   if(S.alt<=0){S.alt=0;S.vz=0;S.fall=true;}
+ },
+ tick3:(dt)=>{
+   const vr=Math.min(Math.PI/2,S.phi);                 /* 姿态就用真实倾角，不再为防穿地在视觉上打折 */
+   putDrone({alt:S.alt,x:S.wx||0,roll:-vr,pitch:S.phi*.10,yaw:S.phi*.06});
+   const thr=S.fall?0:(S.gust?Math.min(1,.5/Math.max(.2,Math.cos(S.phi))):0.5);
+   setProps([thr,thr,thr,thr],dt,[1,-1,1,-1]);
+   setTarget(S.fall?null:3);setWind(S.gust);setAxes(false);
+ },
+ draw:()=>{if(noWebGL())return;hud();
+   plate(18,18,190,72);
+   T('机身倾斜',30,42,13,C.muted);
+   T(Math.round(S.phi*180/Math.PI)+'°',30,74,24,C.text,'left','700');
+   if(S.gust)T('风从左边来 →',W-28,40,15,C.red,'right','700');
+   if(S.fall)T('摔下来了',W/2,H-24,18,C.red,'center','700');
+ }
+},
+/* 8 */{
+ k:'第 9 站 · 感知升级', t:'它到底怎么歪了？',
+ brief:'拖动三个滑块，看看机身分别绕哪个轴转动。',
+ ctrls:()=>`<div class="sline"><span>横滚 Roll</span><b id="rv">0°</b></div><input id="rsl" type="range" min="-35" max="35" value="0">
+  <div class="sline"><span>俯仰 Pitch</span><b id="pv">0°</b></div><input id="psl" type="range" min="-35" max="35" value="0">
+  <div class="sline"><span>偏航 Yaw</span><b id="yv">0°</b></div><input id="ysl" type="range" min="-90" max="90" value="0">
+  <div class="row"><button data-act="zeropose">摆平</button></div>`,
+ reset:()=>{S.r=0;S.p=0;S.y=0;},
+ d3:true,
+ tick3:(dt)=>{
+   putDrone({alt:1.9,roll:-S.r*Math.PI/180,pitch:S.p*Math.PI/180,yaw:-S.y*Math.PI/180});
+   setProps([0,0,0,0],dt,[1,-1,1,-1]);
+   setTarget(null);setWind(false);setAxes(true);
+ },
+ draw:()=>{if(noWebGL())return;hud();
+   plate(18,18,146,100);
+   T('横滚 '+S.r+'°',30,42,14,C.orange);
+   T('俯仰 '+S.p+'°',30,68,14,C.orange);
+   T('偏航 '+S.y+'°',30,94,14,C.orange);
+   T('横滚 = 绕机身前后轴　俯仰 = 绕左右轴　偏航 = 绕竖轴',W/2,H-22,13,C.muted,'center');
+ }
+},
+/* 9 */{
+ k:'第 10 站 · 姿态闭环', t:'推一下，它会怎么反应？',
+ brief:'推一下飞机，观察四个桨的转速怎么变化。',
+ ctrls:()=>`<div class="row">
+  <button class="primary" data-act="push">推一下飞机</button>
+  <button data-act="pushL">往左推</button>
+  <button data-act="level">恢复水平</button></div>`,
+ reset:()=>{S.roll=0;S.bars=[.5,.5,.5,.5];},
+ d3:true,
+ tick:(dt)=>{
+   S.roll+=(-S.roll*1.7)*dt;
+   const c=Math.max(-.32,Math.min(.32,S.roll*.75));
+   S.bars=[.5-c,.5+c,.5+c,.5-c].map(v=>Math.max(.08,Math.min(.95,v)));
+ },
+ tick3:(dt)=>{
+   putDrone({alt:1.9,roll:-S.roll*.9,pitch:S.roll*.15});
+   setProps(S.bars,dt,[1,-1,1,-1]);
+   setTarget(null);setWind(false);setAxes(false);
+ },
+ draw:()=>{if(noWebGL())return;hud();
+   if(R3&&R3.ok){
+     const c=proj3(R3.drone);
+     const pts=[];
+     R3.motors.forEach((m,i)=>{const p=proj3(m);if(p.ok)pts.push({i,p});});
+     if(pts.length===4){
+       /* 按左右、上下把四个大号读数排到画面四角，再用引线连回各自的桨 */
+       const byX=pts.slice().sort((a,b)=>a.p.x-b.p.x);
+       const L=byX.slice(0,2).sort((a,b)=>a.p.y-b.p.y);
+       const Rg=byX.slice(2).sort((a,b)=>a.p.y-b.p.y);
+       const slots=[[L[0],-122,-86],[Rg[0],122,-86],[L[1],-122,98],[Rg[1],122,98]];
+       slots.forEach(([o,ox,oy])=>{
+         const tx=c.x+ox,ty=c.y+oy,p=o.p;
+         const v=S.bars[o.i],col=v>.58?C.green:(v<.42?C.muted:C.text);
+         ctx.strokeStyle='rgba(233,241,255,.34)';ctx.lineWidth=1.2;
+         ctx.beginPath();ctx.moveTo(p.x,p.y);
+         ctx.lineTo(tx+(p.x<tx?-40:40),ty);ctx.stroke();
+         ctx.fillStyle='rgba(233,241,255,.75)';ctx.beginPath();ctx.arc(p.x,p.y,2.6,0,7);ctx.fill();
+         const txt=(o.i+1)+'  '+Math.round(v*100)+'%';
+         ctx.font='700 19px '+F;const w=ctx.measureText(txt).width+26;
+         rr(tx-w/2,ty-16,w,32,10,'rgba(6,12,24,.8)',col,1.4);
+         T(txt,tx,ty+7,19,col,'center','700');
+       });
+     }
+   }
+   if(Math.abs(S.roll)>0.03){
+     const side=S.roll>0?'右侧':'左侧';
+     T(side+'偏低',W/2,H-28,19,C.green,'center','700');
+   }else T('姿态水平，四个桨转速相同',W/2,H-28,18,'rgba(233,241,255,.72)','center');
+ }
+},
+/* 10 */{
+ k:'第 11 站 · 能飞了', t:'它能听懂指令吗？',
+ brief:'像拨遥控器的两个摇杆一样点按，观察四个桨和机身怎么动。',
+ ctrls:()=>`<div class="rc">
+  <div class="stick">
+   <div class="pad">
+    <button class="u" data-act="cmd" data-c="up" title="上升">↑</button>
+    <button class="l" data-act="cmd" data-c="ccw" title="逆时针转向">↺</button>
+    <i class="hub">左</i>
+    <button class="r" data-act="cmd" data-c="cw" title="顺时针转向">↻</button>
+    <button class="d" data-act="cmd" data-c="dn" title="下降">↓</button>
+   </div><span class="nm">左杆 · 升降 / 转向</span>
+  </div>
+  <button class="sel hbtn" data-act="cmd" data-c="h" title="松杆回中">悬停</button>
+  <div class="stick">
+   <div class="pad">
+    <button class="u" data-act="cmd" data-c="f" title="前进">↑</button>
+    <button class="l" data-act="cmd" data-c="l" title="左移">←</button>
+    <i class="hub">右</i>
+    <button class="r" data-act="cmd" data-c="r" title="右移">→</button>
+    <button class="d" data-act="cmd" data-c="b" title="后退">↓</button>
+   </div><span class="nm">右杆 · 前后 / 左右</span>
+  </div></div>`,
+ reset:()=>{S.cmd='h';S.bars=[.5,.5,.5,.5];S.yaw=0;S.wx=0;S.wz=0;S._p=0;S._r=0;S.hoverAlt=1.9;},
+ d3:true,
+ tick:(dt)=>{
+   /* 左移 = 右侧两桨加速（右翼抬起、机身向左倾），右移反之 */
+   const M={h:[.5,.5,.5,.5],f:[.38,.38,.68,.68],b:[.68,.68,.38,.38],
+     l:[.38,.68,.68,.38],r:[.68,.38,.38,.68],cw:[.38,.68,.38,.68],ccw:[.68,.38,.68,.38],
+     up:[.72,.72,.72,.72],dn:[.3,.3,.3,.3]};
+   S.bars=M[S.cmd]||M.h;
+   if(S.cmd==='cw'||S.cmd==='ccw')S.yaw+=(S.cmd==='cw'?1:-1)*.45*dt;
+   if(S.cmd==='up')S.hoverAlt=Math.min(3.2,S.hoverAlt+.35*dt);
+   if(S.cmd==='dn')S.hoverAlt=Math.max(.8,S.hoverAlt-.35*dt);
+   /* 平移按「机头方向」算：机身转过之后，按前进就朝新的机头飞，不再沿世界坐标侧滑 */
+   const fw=S.cmd==='f'?1:(S.cmd==='b'?-1:0);
+   const rt=S.cmd==='r'?1:(S.cmd==='l'?-1:0);
+   if(fw||rt){
+     const th=S.yaw,s=Math.sin(th),c=Math.cos(th),V=.115;
+     S.wx+=(fw*s+rt*c)*V*dt;
+     S.wz+=(-fw*c+rt*s)*V*dt;
+     S.wx=Math.max(-1.05,Math.min(1.05,S.wx));
+     S.wz=Math.max(-.9,Math.min(.9,S.wz));
+   }
+ },
+ tick3:(dt)=>{
+   const tp=S.cmd==='f'?-.17:(S.cmd==='b'?.17:0);
+   const tr=S.cmd==='l'?.20:(S.cmd==='r'?-.20:0);
+   S._p+=(tp-S._p)*Math.min(1,dt*3);
+   S._r+=(tr-S._r)*Math.min(1,dt*3);
+   putDrone({alt:S.hoverAlt,pitch:S._p,roll:S._r,yaw:-S.yaw,x:S.wx,z:S.wz});
+   setProps(S.bars,dt,[1,-1,1,-1]);
+   setTarget(null);setWind(false);setAxes(false);
+ },
+ draw:()=>{if(noWebGL())return;hud();
+   plate(W/2-86,16,172,40);
+   T('指令：'+(CMDNAME[S.cmd]||'悬停'),W/2,43,17,C.text,'center','700');
+   if(S.cmd==='cw'||S.cmd==='ccw')T('看机身是不是在原地打转',W/2,H-24,14,C.gold,'center');
+ }
+},
+/* 11 */{
+ k:'第 12 站 · 收尾', t:'现在，你能回答第一页的问题了吗？',
+ brief:'回到第一页：<em>测量 → 比较 → 调整 → 再测量</em>，每秒几百上千次，这个圈叫闭环控制。',
+ draw:(dt,t)=>{bg();
+   ctx.save();ctx.translate(W/2,H/2);ctx.scale(1.18,1.18);ctx.translate(-W/2,-H/2);
+   const nodes=[[180,180,'传感器','测高度 / 测姿态',C.gold],
+     [580,180,'飞控','跟目标比，做判断',C.blue],
+     [380,370,'电机与桨','四个桨差别地转',C.cyan]];
+   nodes.forEach(n=>{rr(n[0]-100,n[1]-42,200,84,12,'#142239',n[4],2);
+     T(n[2],n[0],n[1]-8,17,n[4],'center','700');T(n[3],n[0],n[1]+18,12,C.muted,'center');});
+   arrow(285,160,470,160,C.gold,2);
+   arrow(540,225,430,325,C.blue,2);
+   arrow(300,325,205,225,C.cyan,2);
+   T('测量值',378,145,12,C.gold,'center');
+   T('控制指令',520,290,12,C.blue,'center');
+   T('飞机状态改变',225,290,12,C.cyan,'center');
+   ctx.restore();
+ }
+}
+];
+
+/* ========================= 页面调度 ========================= */
+const TOTAL=steps.length+2;           /* 封面 + 12 站 + 结束页 */
+const navs=['封面 · 动手造一台无人机',...steps.map(s=>s.t),'结束 · 闭环控制'];
+const stage=$('stage'),overlay=$('overlay'),toc=$('toc'),blackout=$('blackout');
+function fit(){stage.style.setProperty('--scale',Math.min(innerWidth/1280,innerHeight/720));}
+addEventListener('resize',fit);fit();
+
+navs.forEach((n,i)=>{
+  const d=document.createElement('div');d.className='toc-item';
+  d.innerHTML='<div class="n">'+String(i+1).padStart(2,'0')+'</div><div class="t">'+n+'</div>';
+  d.addEventListener('click',e=>{e.stopPropagation();go(i,{all:true});closeOverlay();});
+  toc.appendChild(d);
+});
+
+function lessonReveals(){
+  const a=[$('lesson').querySelector('.head'),$('brief'),$('lesson').querySelector('.screen')];
+  if($('controls').innerHTML.trim())a.push($('controls'));
+  return a;
+}
+function setReveal(n){
+  stepIdx=Math.max(0,Math.min(pageReveals.length,n));
+  pageReveals.forEach((el,i)=>el.classList.toggle('on',i<stepIdx));
+  let within=0;
+  if(pageReveals.length>1)within=(stepIdx-1)/(pageReveals.length-1);
+  $('bar').style.width=Math.max(0,Math.min(1,(cur+within)/(TOTAL-1)))*100+'%';
+}
+function go(i,opts){
+  const all=!!(opts&&opts.all);
+  cur=Math.max(0,Math.min(TOTAL-1,i));
+  const cover=document.querySelector('.cover'),lesson=$('lesson'),end=document.querySelector('.end');
+  const onCover=cur===0,onEnd=cur===TOTAL-1,onLesson=!onCover&&!onEnd;
+  cover.classList.toggle('active',onCover);
+  lesson.classList.remove('active');
+  end.classList.remove('active');
+  if(onLesson){
+    const s=steps[cur-1];
+    lesson.querySelector('.screen').classList.toggle('three',!!s.d3);
+    $('title').textContent=s.t;
+    $('brief').innerHTML=s.brief;
+    $('controls').innerHTML=s.ctrls?s.ctrls():'';
+    S={};fb('');if(s.reset)s.reset();
+    cv.style.cursor=s.click?'pointer':'default';
+    pageReveals=lessonReveals();
+    lesson.classList.add('no-transition');
+    pageReveals.forEach(el=>el.classList.remove('on'));
+    void lesson.offsetWidth;              /* 无动画回到初始态，再整页淡入 */
+    lesson.classList.remove('no-transition');
+    lesson.classList.add('active');
+    setReveal(all?pageReveals.length:1);
+  }else if(onEnd){
+    pageReveals=[end.querySelector('.big'),end.querySelector('.cn')];
+    end.classList.add('no-transition');
+    pageReveals.forEach(el=>el.classList.remove('on'));
+    void end.offsetWidth;
+    end.classList.remove('no-transition');
+    end.classList.add('active');
+    setReveal(all?pageReveals.length:1);
+  }else{
+    pageReveals=[];setReveal(0);
+  }
+  $('pager').innerHTML='<b>'+String(cur+1).padStart(2,'0')+'</b> / '+TOTAL;
+  $('btnPrev').disabled=cur===0;
+  $('btnNext').disabled=cur===TOTAL-1;
+  Array.from(toc.children).forEach((c,j)=>c.classList.toggle('cur',j===cur));
+}
+const blocked=()=>blackout.classList.contains('show')||overlay.classList.contains('show');
+const next=()=>{
+  if(blocked())return;
+  if(stepIdx<pageReveals.length)setReveal(stepIdx+1);
+  else if(cur<TOTAL-1)go(cur+1);
+};
+const prev=()=>{if(!blocked()&&cur>0)go(cur-1,{all:true});};
+function closeOverlay(){overlay.classList.remove('show');}
+function toggleOverlay(){overlay.classList.toggle('show');}
+function toggleBlack(){blackout.classList.toggle('show');}
+function toggleFull(){
+  if(!document.fullscreenElement)document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();
+  else document.exitFullscreen&&document.exitFullscreen();
+}
+$('btnMenu').addEventListener('click',e=>{e.stopPropagation();toggleOverlay();});
+$('btnFull').addEventListener('click',e=>{e.stopPropagation();toggleFull();});
+$('btnPrev').addEventListener('click',e=>{e.stopPropagation();prev();});
+$('btnNext').addEventListener('click',e=>{e.stopPropagation();next();});
+overlay.addEventListener('click',e=>{if(e.target===overlay)closeOverlay();});
+blackout.addEventListener('click',toggleBlack);
+
+/* 点击空白推进（按钮/滑块/第 4 站桨叶除外） */
+stage.addEventListener('click',e=>{
+  if(e.target.closest('button,input,label,a,.controls,.ctrls,.pnav,.overlay,.toc-item,.blackout'))return;
+  if(overlay.classList.contains('show')){closeOverlay();return;}
+  if(e.target.closest('.screen')){const s=steps[cur-1];if(s&&s.click)return;}
+  next();
+});
+/* 滚轮：鼠标一格 = 立刻翻一页（逐格响应，不吞格）；触摸板一次滑动只翻一页 */
+let wAcc=0,wTimer=0;
+const NOTCH=40;
+function flushWheel(){
+  const a=wAcc;wAcc=0;
+  if(Math.abs(a)>=24)(a>0?next():prev());
+}
+stage.addEventListener('wheel',e=>{
+  if(e.target.closest('.controls,.overlay'))return;
+  if(e.target.closest('.screen')){const s=steps[cur-1];if(s&&s.click)return;}
+  const d=e.deltaY*(e.deltaMode===1?16:(e.deltaMode===2?400:1));
+  if(!d)return;
+  if(Math.abs(d)>=NOTCH){                  /* 滚轮一格：立即反馈 */
+    wAcc=0;clearTimeout(wTimer);
+    d>0?next():prev();
+    return;
+  }
+  wAcc+=d;                                 /* 触摸板细碎滚动：停手后合并翻一页 */
+  clearTimeout(wTimer);
+  wTimer=setTimeout(flushWheel,90);
+},{passive:true});
+let tx=0,ty=0;
+stage.addEventListener('touchstart',e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY;},{passive:true});
+stage.addEventListener('touchend',e=>{
+  if(e.target.closest('button,input,label,.controls,.overlay'))return;
+  if(e.target.closest('.screen')){const s=steps[cur-1];if(s&&s.click)return;}
+  const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<45)return;
+  (Math.abs(dx)>Math.abs(dy)?dx<0:dy<0)?next():prev();
+},{passive:true});
+/* 键盘 */
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'&&e.key!=='Escape')return;
+  if((e.key===' '||e.key==='Enter')&&e.target.tagName==='BUTTON')return;
+  switch(e.key){
+    case 'ArrowRight': case 'ArrowDown': case 'PageDown': case ' ': case 'Enter':
+      e.preventDefault();next();break;
+    case 'ArrowLeft': case 'ArrowUp': case 'PageUp':
+      e.preventDefault();prev();break;
+    case 'Home': e.preventDefault();go(0);break;
+    case 'End': e.preventDefault();go(TOTAL-1,{all:true});break;
+    case 'f': case 'F': toggleFull();break;
+    case 'o': case 'O': toggleOverlay();break;
+    case 'b': case 'B': toggleBlack();break;
+    case 'Escape': closeOverlay();blackout.classList.remove('show');break;
+  }
+});
+
+/* ========================= 互动分发 ========================= */
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');if(!el)return;
+  const a=el.dataset.act,v=el.dataset;
+  switch(a){
+   case 'blade': {
+     S.pick=+v.i;
+     document.querySelectorAll('.blade').forEach((b,j)=>b.classList.toggle('pick',j===S.pick));
+     const msgs=[
+      ['上下一样平，切空气时不产生向上的力。再想想。','bad'],
+      ['上下对称、没有斜角，空气顺着两边滑过去，托不起来。','bad'],
+      ['对！上凸下平 + 斜着切进空气 = 升力。还得再做一片镜像的（正桨 / 反桨）。','good'],
+      ['迎角反了，空气被往上推，飞机被往下按。装反了。','bad']];
+     fb(msgs[S.pick][0],msgs[S.pick][1]);
+     break;}
+   case 'fly': S.fly=true;S.spinV=0;break;
+   case 'stopfly': S.fly=false;S.spinV=0;S.yaw=0;S.alt=0;fb('断电，重新来。');break;
+   case 'alldir': S.dirs=[1,1,1,1];S.yaw=0;fb('恢复同向，观察机身。');break;
+   case 'fly2': S.fly=true;S.alt=0;fb('观察高度读数：它会自己停下来吗？');break;
+   case 'stop2': S.fly=false;S.alt=0;fb('断电，重新来。');break;
+   case 'checkopts': {
+     const got=document.querySelector('[data-opt]:checked');
+     if(!got){fb('先选一个，再提交。','bad');break;}
+     if(got.dataset.opt==='h')fb('对！只要知道「我现在几米」，就能跟 3 米比。气压计、超声波、激光测距都能测。','good');
+     else if(got.dataset.opt==='a')fb('姿态也确实需要——但那是后面才被迫加上的。这一站先只留「高度」。','bad');
+     else fb('再想想：跟「3 米」直接比较的是哪一个量？','bad');
+     break;}
+   case 'resetctrl': S.alt=0;S.v=0;fb('回到地面，重新爬升。');break;
+   case 'windon': go(8,{all:true});break;
+   case 'gust': S.gust=true;fb('观察：机身还能保持水平吗？');break;
+   case 'resetgust': S.alt=3;S.phi=0;S.vx=0;S.vz=0;S.wx=0;S.gust=false;S.fall=false;fb('重新悬停。');break;
+   case 'zeropose': S.r=0;S.p=0;S.y=0;
+     ['rsl','psl','ysl'].forEach(id=>$(id).value=0);
+     $('rv').textContent='0°';$('pv').textContent='0°';$('yv').textContent='0°';break;
+   case 'push': S.roll=0.42;fb('机身向右歪了，比较四个桨的百分比：哪一侧更快？');break;
+   case 'pushL': S.roll=-0.42;fb('机身向左歪了，比较四个桨的百分比：哪一侧更快？');break;
+   case 'level': S.roll=0;fb('恢复水平，四个桨转速重新回到一致。');break;
+   case 'cmd': {
+     S.cmd=v.c;
+     document.querySelectorAll('[data-act="cmd"]').forEach(b=>b.classList.toggle('sel',b.dataset.c===v.c));
+     fb(v.c==='h'?'四个桨的转速一样吗？机身动了吗？':
+       (v.c==='cw'||v.c==='ccw')?'机身往哪个方向转？四个桨的转速有什么不同？':
+       (v.c==='up'||v.c==='dn')?'四个桨一起变快或变慢，机身会歪吗？':
+       '机身往哪边倾？哪两个桨更快？');
+     break;}
+  }
+});
+/* 滑块 */
+document.addEventListener('input',e=>{
+  const id=e.target.id;
+  if(id==='tgt'){S.target=+e.target.value;$('tgtv').textContent=S.target.toFixed(1)+' m';}
+  if(id==='rsl'){S.r=+e.target.value;$('rv').textContent=S.r+'°';}
+  if(id==='psl'){S.p=+e.target.value;$('pv').textContent=S.p+'°';}
+  if(id==='ysl'){S.y=+e.target.value;$('yv').textContent=S.y+'°';}
+});
+/* 演示台点击（第 4 站切桨） */
+cv.addEventListener('click',e=>{
+  const s=steps[cur-1];if(!s||!s.click)return;
+  const r=cv.getBoundingClientRect();
+  s.click((e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H);
+});
+
+/* ========================= 动画主循环 ========================= */
+let last=performance.now(),tt=0;
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;tt+=dt;
+  if(cur>0&&cur<TOTAL-1){
+    const s=steps[cur-1];
+    const screenOn=$('lesson').querySelector('.screen').classList.contains('on');
+    if(screenOn&&s.tick)s.tick(dt,tt);
+    if(s.d3){
+      ensure3D();
+      if(R3.ok){
+        if(screenOn&&s.tick3)s.tick3(dt,tt);
+        render3D(tt);
+      }
+    }
+    if(s.draw)s.draw(dt,tt);
+  }
+  requestAnimationFrame(loop);
+}
+go(0);requestAnimationFrame(loop);
+/* 支持 #3 直接定位某一页（与目录编号一致），方便课前打开 */
+function applyHash(){
+  const h=(location.hash||'').match(/#(\d+)/);
+  if(h){const n=parseInt(h[1],10)-1;if(n>=0&&n<TOTAL)go(n,{all:true});}
+}
+applyHash();
+addEventListener('hashchange',applyHash);
+</script>
+</body>
+</html>
