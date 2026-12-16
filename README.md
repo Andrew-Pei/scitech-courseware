@@ -1,0 +1,24 @@
+# 科技课 · 课件总仓
+
+初一科技课：12 站互动探究课件（2D Canvas + Three.js 3D）
+
+在线入口：<https://andrew-pei.github.io/scitech-courseware/>
+
+本仓库把原先分散的课件仓库统一收纳：每个子目录对应原来的一个仓库，目录名与原仓库名一致，目录内结构保持原样（相对路径、离线打开方式都不变）。
+
+## 目录
+
+| 目录 | 内容 | 说明 |
+| --- | --- | --- |
+| [drone-lesson](drone-lesson/) | 动手造一台无人机 | 从飞行原理到动手组装，认识无人机的结构与控制。 |
+| [genetics-lesson](genetics-lesson/) | 读懂生命说明书 · 遗传与基因 | 性状、豌豆杂交、DNA 双螺旋到基因工程。 |
+| [mechanism-lesson](mechanism-lesson/) | 机械与传动 | 杠杆、滑轮、轮轴、斜面、齿轮与链条，收尾变速自行车。 |
+| [energy-lesson](energy-lesson/) | 能量的旅行 · 能源与动力 | 能量形式与转化，机械类站点为 Three.js 真 3D。 |
+| [structure-lesson](structure-lesson/) | 力要有人接住 · 建筑与结构 | 受力、稳定性与建筑结构探究。 |
+| [robotics-lesson](robotics-lesson/) | 机器人与自动化 | 机械臂三关节模型、逆运动学、编程与视觉分拣。 |
+
+## 说明
+
+- 根目录 `index.html` 是导航页，部署在 GitHub Pages（main 分支根目录）。
+- 新增课件：把新仓库作为新的子目录拷进来，并在根目录 `index.html` 和本 README 里加一行即可。
+- 原仓库继续保留，仅作历史存档，不再单独更新。
