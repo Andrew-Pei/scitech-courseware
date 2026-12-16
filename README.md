@@ -16,6 +16,7 @@
 | [energy-lesson](energy-lesson/) | 能量的旅行 · 能源与动力 | 能量形式与转化，机械类站点为 Three.js 真 3D。 |
 | [structure-lesson](structure-lesson/) | 力要有人接住 · 建筑与结构 | 受力、稳定性与建筑结构探究。 |
 | [robotics-lesson](robotics-lesson/) | 机器人与自动化 | 机械臂三关节模型、逆运动学、编程与视觉分拣。 |
+| [chasing-the-stars](chasing-the-stars/) | 逐梦星河 · 望远镜的辉煌足迹 | 科技课天文专题课件：望远镜发展史。 |
 
 ## 说明
 
