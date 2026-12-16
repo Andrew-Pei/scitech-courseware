@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>动手造一台无人机 · 初一科技课</title>
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <style>
 :root{
   --bg:#080e1c; --panel:#0e182c; --panel2:#142239; --line:#263a60;
@@ -146,7 +147,7 @@ input[type=range]{width:100%;height:22px;accent-color:var(--cyan);cursor:pointer
   stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round}
 
 /* ---------- 目录 / 黑屏 ---------- */
-.overlay{position:absolute;inset:0;z-index:20;background:rgba(6,10,22,.95);
+.overlay{position:absolute;inset:0;z-index:20;background:#060a16;
   opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s;padding:44px 64px}
 .overlay.show{opacity:1;visibility:visible}
 .ov-head{display:flex;justify-content:space-between;align-items:flex-end}
@@ -428,9 +429,11 @@ function ensure3D(){
     wind.add(ln);
   }
 
-  /* ---- 姿态参考轴（地面） ---- */
+  /* ---- 姿态参考轴（悬停时移到机身中心：固定在世界坐标，便于看清机身绕哪根轴转） ---- */
   const axes=new THREE.AxesHelper(2.2);
-  axes.position.y=.02;axes.visible=false;scene.add(axes);
+  axes.position.set(0,1.88,0);axes.visible=false;
+  axes.material.depthTest=false;axes.material.transparent=true;axes.renderOrder=2;
+  scene.add(axes);
 
   R3={ok:true,renderer:rd,scene,camera,drone,props,motors,ring,ringDisc,guide,wind,axes,
     vec:new THREE.Vector3()};
@@ -463,6 +466,10 @@ function setWind(on){if(R3&&R3.ok)R3.wind.visible=!!on;}
 function setAxes(on){if(R3&&R3.ok)R3.axes.visible=!!on;}
 function render3D(t){
   if(!R3||!R3.ok)return;
+  /* 相机随高度平滑抬升：爬升超过约 3.2 m 后，让机身始终留在画面内 */
+  const follow=Math.max(0,R3.drone.position.y-2.9);
+  R3.camera.position.y=3.1+follow;
+  R3.camera.lookAt(0,1.9+follow,0);
   if(R3.guide.visible){
     const d=R3.drone.position;
     R3.guide.position.set(d.x,Math.max(.001,d.y)/2,d.z);
@@ -497,7 +504,7 @@ function fb(s,cls){const e=$('fb');e.textContent=s||'';e.className='fb'+(cls?' '
 /* ========================= 12 站：每站一句 + 一组控件 + 一幅演示 ========================= */
 const steps=[
 /* 0 */{
- k:'第 1 站 · 开工', t:'造一台无人机，需要什么？',
+ t:'造一台无人机，需要什么？',
  brief:'先看右边的真机。<em>和同桌说一说</em>：你看到了哪些部件？还缺什么？',
  ctrls:()=>`<div class="grid2">
   <div class="part"><b>什么产生升力？</b></div>
@@ -518,7 +525,7 @@ const steps=[
  }
 },
 /* 1 */{
- k:'第 2 站 · 零件', t:'哪片桨叶能托起飞机？',
+ t:'哪片桨叶能托起飞机？',
  brief:'四片桨叶，只有一片能把空气往下推。<em>先选，再解释。</em>',
  ctrls:()=>`<div class="grid2">
   <button class="blade bladecard" data-act="blade" data-i="0"><svg viewBox="-165 -62 330 124">
@@ -588,7 +595,7 @@ const steps=[
  }
 },
 /* 2 */{
- k:'第 3 站 · 第一次试飞', t:'试飞一下',
+ t:'试飞一下',
  brief:'点「通电起飞」，<em>注意看机身</em>。',
  ctrls:()=>`<div class="row">
   <button class="primary" data-act="fly">通电起飞</button>
@@ -614,7 +621,7 @@ const steps=[
  }
 },
 /* 3 */{
- k:'第 4 站 · 改', t:'怎么让它不转？',
+ t:'怎么让它不转？',
  brief:'不换零件。点画面里的桨叶切换转向，试着让机身停下来。',
  ctrls:()=>`<div class="row"><button data-act="alldir">全部恢复同向</button></div>`,
  reset:()=>{S.dirs=[1,1,1,1];S.yaw=0;},
@@ -640,8 +647,8 @@ const steps=[
      const net=S.dirs.reduce((a,b)=>a+b,0);
      if(net===0){
        const diag=S.dirs[0]===S.dirs[2]&&S.dirs[1]===S.dirs[3];
-       fb(diag?'停住了。看看四个桨的转向，你发现了什么规律？':
-         '机身停住了（两顺两逆抵消了扭力）。再试试对角同向，真机那样才不会在转向时歪斜。','good');
+       if(diag)fb('停住了！两顺两逆还正好在对角——这是真机的标准配法，转向时也不会歪。','good');
+       else fb('转到是停了，但同向的两片挨在一起：一转向，机身就会跟着歪。把同向的换到对角再试。','bad');
      }else fb('切换了桨 '+(best+1)+' 的转向。');}
  },
  draw:()=>{if(noWebGL())return;hud();
@@ -660,13 +667,15 @@ const steps=[
        T((i+1)+'',p.x,p.y+5,13,col,'center','700');
      });
    }
-   const ok=S.dirs.reduce((a,b)=>a+b,0)===0;
-   plate(W/2-78,H-58,156,40);
-   T(ok?'✔ 停住了':'✘ 还在转',W/2,H-31,17,ok?C.green:C.red,'center','700');
+   const net=S.dirs.reduce((a,b)=>a+b,0);
+   const diag=S.dirs[0]===S.dirs[2]&&S.dirs[1]===S.dirs[3];
+   const ok=net===0&&diag;
+   plate(W/2-130,H-58,260,40);
+   T(ok?'✔ 停住了':(net===0?'△ 不转了，但转向会歪':'✘ 还在转'),W/2,H-31,17,ok?C.green:(net===0?C.gold:C.red),'center','700');
  }
 },
 /* 4 */{
- k:'第 5 站 · 第二次试飞', t:'再飞一次',
+ t:'再飞一次',
  brief:'机身不转了。再起飞，观察高度会不会自己停下来。',
  ctrls:()=>`<div class="row">
   <button class="primary" data-act="fly2">起飞</button>
@@ -688,7 +697,7 @@ const steps=[
  }
 },
 /* 5 */{
- k:'第 6 站 · 加装备', t:'想停在 3 米',
+ t:'想停在 3 米',
  brief:'要让飞机停在 3 米，它<em>最少</em>需要知道自己哪个量？',
  ctrls:()=>`<div class="grid2">
   <label class="opt"><input type="radio" name="sensor" data-opt="h">离地多高</label>
@@ -709,7 +718,7 @@ const steps=[
  }
 },
 /* 6 */{
- k:'第 7 站 · 第一次闭环', t:'让它自己停在 3 米',
+ t:'让它自己停在 3 米',
  brief:'目标 3 米。只靠「看高度、调转速」，能让它停住吗？',
  ctrls:()=>`<div class="sline"><span>目标高度</span><b id="tgtv">3.0 m</b></div>
   <input id="tgt" type="range" min="1" max="4.5" step="0.1" value="3">
@@ -746,7 +755,7 @@ const steps=[
  }
 },
 /* 7 */{
- k:'第 8 站 · 室外翻车', t:'到室外飞一次',
+ t:'到室外飞一次',
  brief:'把飞机放到室外悬停，来一阵风，观察它的姿态。',
  ctrls:()=>`<div class="row">
   <button class="primary" data-act="gust">来一阵风</button>
@@ -782,6 +791,12 @@ const steps=[
    putDrone({alt:S.alt,x:S.wx||0,roll:-vr,pitch:S.phi*.10,yaw:S.phi*.06});
    const thr=S.fall?0:(S.gust?Math.min(1,.5/Math.max(.2,Math.cos(S.phi))):0.5);
    setProps([thr,thr,thr,thr],dt,[1,-1,1,-1]);
+   /* 落地/侧翻时按模型实际最低点托住机身，避免机臂、桨叶和机身穿进地面。
+      数值为 0°→90° 每 5° 实测的机身最低点（相对机身中心），插值后留 3cm 余量，平滑不抖 */
+   const groundH=[0.346,0.376,0.402,0.425,0.446,0.617,0.787,0.951,1.108,1.257,1.397,1.526,1.645,1.751,1.844,1.924,1.99,2.042,2.079];
+   const gd=Math.min(90,Math.max(0,vr*180/Math.PI)),gi=Math.min(17,Math.floor(gd/5)),gf=gd/5-gi;
+   const need=0.03+groundH[gi]*(1-gf)+groundH[gi+1]*gf;
+   if(R3.drone.position.y<need)R3.drone.position.y=need;
    setTarget(S.fall?null:3);setWind(S.gust);setAxes(false);
  },
  draw:()=>{if(noWebGL())return;hud();
@@ -793,7 +808,7 @@ const steps=[
  }
 },
 /* 8 */{
- k:'第 9 站 · 感知升级', t:'它到底怎么歪了？',
+ t:'它到底怎么歪了？',
  brief:'拖动三个滑块，看看机身分别绕哪个轴转动。',
  ctrls:()=>`<div class="sline"><span>横滚 Roll</span><b id="rv">0°</b></div><input id="rsl" type="range" min="-35" max="35" value="0">
   <div class="sline"><span>俯仰 Pitch</span><b id="pv">0°</b></div><input id="psl" type="range" min="-35" max="35" value="0">
@@ -805,17 +820,26 @@ const steps=[
    putDrone({alt:1.9,roll:-S.r*Math.PI/180,pitch:S.p*Math.PI/180,yaw:-S.y*Math.PI/180});
    setProps([0,0,0,0],dt,[1,-1,1,-1]);
    setTarget(null);setWind(false);setAxes(true);
+   if(R3&&R3.ok)R3.axes.position.set(0,droneY(1.9),0);
  },
  draw:()=>{if(noWebGL())return;hud();
    plate(18,18,146,100);
    T('横滚 '+S.r+'°',30,42,14,C.orange);
    T('俯仰 '+S.p+'°',30,68,14,C.orange);
    T('偏航 '+S.y+'°',30,94,14,C.orange);
+   if(R3&&R3.ok&&R3.axes.visible){
+     const o=R3.axes.position;
+     const pj=(x,y,z)=>{R3.vec.set(x,y,z).project(R3.camera);return [(R3.vec.x*.5+.5)*W,(R3.vec.y*-.5+.5)*H];};
+     const lx=pj(o.x+2.35,o.y,o.z),ly=pj(o.x,o.y+2.35,o.z),lz=pj(o.x,o.y,o.z+2.35);
+     T('X 俯仰轴',lx[0],lx[1],14,C.red,'left','700');
+     T('Y 偏航轴',ly[0],ly[1],14,C.green,'center','700');
+     T('Z 横滚轴',lz[0],lz[1],14,C.blue,'center','700');
+   }
    T('横滚 = 绕机身前后轴　俯仰 = 绕左右轴　偏航 = 绕竖轴',W/2,H-22,13,C.muted,'center');
  }
 },
 /* 9 */{
- k:'第 10 站 · 姿态闭环', t:'推一下，它会怎么反应？',
+ t:'推一下，它会怎么反应？',
  brief:'推一下飞机，观察四个桨的转速怎么变化。',
  ctrls:()=>`<div class="row">
   <button class="primary" data-act="push">推一下飞机</button>
@@ -824,7 +848,7 @@ const steps=[
  reset:()=>{S.roll=0;S.bars=[.5,.5,.5,.5];},
  d3:true,
  tick:(dt)=>{
-   S.roll+=(-S.roll*1.7)*dt;
+   S.roll+=(-S.roll*0.38)*dt;
    const c=Math.max(-.32,Math.min(.32,S.roll*.75));
    S.bars=[.5-c,.5+c,.5+c,.5-c].map(v=>Math.max(.08,Math.min(.95,v)));
  },
@@ -865,7 +889,7 @@ const steps=[
  }
 },
 /* 10 */{
- k:'第 11 站 · 能飞了', t:'它能听懂指令吗？',
+ t:'它能听懂指令吗？',
  brief:'像拨遥控器的两个摇杆一样点按，观察四个桨和机身怎么动。',
  ctrls:()=>`<div class="rc">
   <div class="stick">
@@ -925,7 +949,7 @@ const steps=[
  }
 },
 /* 11 */{
- k:'第 12 站 · 收尾', t:'现在，你能回答第一页的问题了吗？',
+ t:'现在，你能回答第一页的问题了吗？',
  brief:'回到第一页：<em>测量 → 比较 → 调整 → 再测量</em>，每秒几百上千次，这个圈叫闭环控制。',
  draw:(dt,t)=>{bg();
    ctx.save();ctx.translate(W/2,H/2);ctx.scale(1.18,1.18);ctx.translate(-W/2,-H/2);
