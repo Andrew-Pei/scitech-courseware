@@ -2,7 +2,7 @@
 
 初一科技课：12 站互动探究课件（2D Canvas + Three.js 3D）
 
-在线入口：<https://andrew-pei.github.io/scitech-courseware/>
+在线入口：<https://andrew-pei.github.io/scitech-edu/>
 
 本仓库把原先分散的课件仓库统一收纳：每个子目录对应原来的一个仓库，目录名与原仓库名一致，目录内结构保持原样（相对路径、离线打开方式都不变）。
 
